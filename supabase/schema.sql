@@ -70,31 +70,9 @@ DROP POLICY IF EXISTS "Permitir Exclusao de Projetos" ON public.projects;
 DROP POLICY IF EXISTS "Permitir Leitura de Logs" ON public.notification_logs;
 DROP POLICY IF EXISTS "Permitir Gravacao de Logs" ON public.notification_logs;
 
--- Cria políticas para anon e authenticated
-CREATE POLICY "Permitir Leitura Geral de Projetos"
-  ON public.projects FOR SELECT
-  USING (true);
-
-CREATE POLICY "Permitir Insercao de Projetos"
-  ON public.projects FOR INSERT
-  WITH CHECK (true);
-
-CREATE POLICY "Permitir Atualizacao de Projetos"
-  ON public.projects FOR UPDATE
-  USING (true)
-  WITH CHECK (true);
-
-CREATE POLICY "Permitir Exclusao de Projetos"
-  ON public.projects FOR DELETE
-  USING (true);
-
-CREATE POLICY "Permitir Leitura de Logs"
-  ON public.notification_logs FOR SELECT
-  USING (true);
-
-CREATE POLICY "Permitir Gravacao de Logs"
-  ON public.notification_logs FOR INSERT
-  WITH CHECK (true);
+-- Nenhuma política: só o servidor (chave service_role) acessa as tabelas.
+-- O navegador passa pelas rotas /api/projects, que exigem login.
+-- (Ver seguranca-fechar-acesso-publico.sql)
 
 -- 6. Ativação do Supabase Realtime para a tabela projects
 -- Permite que alterações feitas por um usuário apareçam instantaneamente na tela dos outros

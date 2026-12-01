@@ -4,7 +4,7 @@
  */
 
 import { Project, KanbanColumnId, KvStatus, LawMechanism } from '@/types';
-import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { getSupabaseAdmin, isSupabaseAdminConfigured } from '@/lib/supabaseAdmin';
 
 export interface DbProjectRow {
@@ -125,163 +125,104 @@ export function projectToDb(p: Project): DbProjectRow {
   };
 }
 
+/** Chamada à rota protegida /api/projects (o navegador não acessa mais o Supabase direto). */
+async function callProjectsApi(
+  method: 'GET' | 'POST' | 'DELETE',
+  query = '',
+  body?: unknown
+): Promise<{ ok: boolean; data: any; error?: string }> {
+  try {
+    const res = await fetch(`/api/projects${query}`, {
+      method,
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { ok: false, data, error: formatSupabaseError({ message: data?.error || `Erro ${res.status}` }) };
+    }
+    return { ok: true, data };
+  } catch (err: any) {
+    return { ok: false, data: null, error: err?.message || 'Falha de rede' };
+  }
+}
+
+const POLL_INTERVAL_MS = 20_000;
+
 export class ProjectService {
   /**
-   * Busca todos os projetos salvos no Supabase
+   * Busca todos os projetos (via servidor, exige login)
    */
   public static async fetchAllProjects(): Promise<{ data: Project[] | null; error: Error | null }> {
-    const supabase = getSupabase();
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       return { data: null, error: new Error('Supabase não configurado') };
     }
-
-    try {
-      const { data, error } = await supabase
-        .from('projects')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error('[ProjectService] Erro ao buscar projetos no Supabase:', error);
-        return { data: null, error: new Error(error.message) };
-      }
-
-      const projects = (data as DbProjectRow[]).map(projectFromDb);
-      return { data: projects, error: null };
-    } catch (err: any) {
-      console.error('[ProjectService] Falha na consulta de projetos:', err);
-      return { data: null, error: err };
+    const res = await callProjectsApi('GET');
+    if (!res.ok || !Array.isArray(res.data?.projects)) {
+      console.error('[ProjectService] Erro ao buscar projetos:', res.error);
+      return { data: null, error: new Error(res.error || 'Resposta inválida do servidor') };
     }
+    return { data: res.data.projects as Project[], error: null };
   }
 
   /**
-   * Salva ou atualiza um único projeto no Supabase
+   * Salva ou atualiza um único projeto
    */
   public static async saveProject(project: Project): Promise<{ success: boolean; error?: string }> {
-    const supabase = getSupabase();
-    if (!supabase) {
-      return { success: false, error: 'Supabase não configurado' };
-    }
-
-    try {
-      const row = projectToDb(project);
-      const { error } = await supabase
-        .from('projects')
-        .upsert(row, { onConflict: 'id' });
-
-      if (error) {
-        const errorMsg = formatSupabaseError(error);
-        console.error('[ProjectService] Erro ao salvar projeto no Supabase:', errorMsg, error);
-        return { success: false, error: errorMsg };
-      }
-
-      return { success: true };
-    } catch (err: any) {
-      const errorMsg = formatSupabaseError(err);
-      console.error('[ProjectService] Falha inesperada ao salvar projeto:', errorMsg, err);
-      return { success: false, error: errorMsg };
-    }
+    const res = await this.saveProjectsBatch([project]);
+    return { success: res.success, error: res.error };
   }
 
   /**
-   * Salva múltiplos projetos em lote (Batch Upsert)
-   * Sem fallback silencioso: se faltarem colunas no Supabase, interrompe e acusa erro detalhado.
+   * Salva múltiplos projetos em lote (em blocos, para não estourar o limite de tamanho da requisição)
    */
   public static async saveProjectsBatch(
     projects: Project[]
   ): Promise<{ success: boolean; insertedOrUpdated: number; error?: string }> {
-    const supabase = getSupabase();
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       return { success: false, insertedOrUpdated: 0, error: 'Supabase não configurado' };
     }
-
     if (projects.length === 0) {
       return { success: true, insertedOrUpdated: 0 };
     }
 
-    try {
-      const rows = projects.map(projectToDb);
-      const CHUNK_SIZE = 100;
-      let total = 0;
-
-      for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-        const chunk = rows.slice(i, i + CHUNK_SIZE);
-
-        const { error } = await supabase
-          .from('projects')
-          .upsert(chunk, { onConflict: 'id' });
-
-        if (error) {
-          const errorMsg = formatSupabaseError(error);
-          console.error(`[ProjectService] Erro ao salvar bloco ${i / CHUNK_SIZE}:`, errorMsg, error);
-          return { success: false, insertedOrUpdated: total, error: errorMsg };
-        }
-        total += chunk.length;
+    const CHUNK_SIZE = 100;
+    let total = 0;
+    for (let i = 0; i < projects.length; i += CHUNK_SIZE) {
+      const chunk = projects.slice(i, i + CHUNK_SIZE);
+      const res = await callProjectsApi('POST', '', { projects: chunk });
+      if (!res.ok) {
+        console.error(`[ProjectService] Erro ao salvar bloco ${i / CHUNK_SIZE}:`, res.error);
+        return { success: false, insertedOrUpdated: total, error: res.error };
       }
-
-      return { success: true, insertedOrUpdated: total };
-    } catch (err: any) {
-      const errorMsg = formatSupabaseError(err);
-      console.error('[ProjectService] Falha ao salvar projetos em lote:', errorMsg, err);
-      return { success: false, insertedOrUpdated: 0, error: errorMsg };
+      total += chunk.length;
     }
+    return { success: true, insertedOrUpdated: total };
   }
 
   /**
-   * Exclui um projeto no Supabase
+   * Exclui um projeto
    */
   public static async deleteProject(id: string): Promise<{ success: boolean; error?: string }> {
-    const supabase = getSupabase();
-    if (!supabase) {
-      return { success: false, error: 'Supabase não configurado' };
-    }
-
-    try {
-      const { error } = await supabase
-        .from('projects')
-        .delete()
-        .eq('id', id);
-
-      if (error) {
-        console.error('[ProjectService] Erro ao excluir projeto:', error);
-        return { success: false, error: error.message };
-      }
-
-      return { success: true };
-    } catch (err: any) {
-      console.error('[ProjectService] Falha ao excluir projeto:', err);
-      return { success: false, error: err?.message || 'Erro inesperado' };
-    }
+    const res = await callProjectsApi('DELETE', `?id=${encodeURIComponent(id)}`);
+    if (!res.ok) console.error('[ProjectService] Erro ao excluir projeto:', res.error);
+    return { success: res.ok, error: res.error };
   }
 
   /**
    * Limpa todos os projetos do banco de dados
    */
   public static async clearAllProjects(): Promise<{ success: boolean; error?: string }> {
-    const supabase = getSupabase();
-    if (!supabase) {
-      return { success: false, error: 'Supabase não configurado' };
-    }
-
-    try {
-      const { error } = await supabase
-        .from('projects')
-        .delete()
-        .neq('id', '___non_existent___');
-
-      if (error) {
-        return { success: false, error: error.message };
-      }
-
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err?.message || 'Erro ao limpar banco de dados' };
-    }
+    const res = await callProjectsApi('DELETE', '?all=1');
+    return { success: res.ok, error: res.error };
   }
 
   /**
-   * Inicia a escuta em tempo real (Realtime Channel) do Supabase
-   * Notifica sempre que outro usuário inserir, atualizar ou excluir um projeto
+   * Acompanha mudanças feitas por outros usuários.
+   * Antes era o Realtime do Supabase (exigia leitura pública da tabela); agora consulta o servidor
+   * a cada 20 segundos e quando a aba volta a ficar visível, avisando só o que mudou desde a última consulta.
    */
   public static subscribeToRealtimeChanges(
     onRemoteChange: (change: {
@@ -290,40 +231,47 @@ export class ProjectService {
       oldId?: string;
     }) => void
   ): (() => void) | null {
-    const supabase = getSupabase();
-    if (!supabase) return null;
+    if (!isSupabaseConfigured || typeof window === 'undefined') return null;
 
-    try {
-      const channel = supabase
-        .channel('realtime:projects')
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'projects' },
-          (payload: any) => {
-            const eventType = payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE';
-            if (eventType === 'DELETE') {
-              onRemoteChange({
-                eventType: 'DELETE',
-                oldId: payload.old?.id,
-              });
-            } else if (payload.new) {
-              const project = projectFromDb(payload.new as DbProjectRow);
-              onRemoteChange({
-                eventType,
-                project,
-              });
-            }
+    let stopped = false;
+    let running = false;
+    let snapshot: Map<string, string> | null = null;
+
+    const poll = async () => {
+      if (stopped || running || document.visibilityState === 'hidden') return;
+      running = true;
+      try {
+        const { data } = await this.fetchAllProjects();
+        if (stopped || !data) return;
+        const next = new Map(data.map((p) => [p.id, p.updatedAt || '']));
+        if (snapshot) {
+          for (const p of data) {
+            const before = snapshot.get(p.id);
+            if (before === undefined) onRemoteChange({ eventType: 'INSERT', project: p });
+            else if (before !== (p.updatedAt || '')) onRemoteChange({ eventType: 'UPDATE', project: p });
           }
-        )
-        .subscribe();
+          snapshot.forEach((_, id) => {
+            if (!next.has(id)) onRemoteChange({ eventType: 'DELETE', oldId: id });
+          });
+        }
+        snapshot = next;
+      } finally {
+        running = false;
+      }
+    };
 
-      return () => {
-        supabase.removeChannel(channel);
-      };
-    } catch (err) {
-      console.error('[ProjectService] Falha ao assinar canal Realtime:', err);
-      return null;
-    }
+    poll();
+    const timer = window.setInterval(poll, POLL_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') poll();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }
 
   // ==========================================

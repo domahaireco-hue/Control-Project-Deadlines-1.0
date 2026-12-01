@@ -4,8 +4,12 @@ import { ProjectService } from '@/services/projectService';
 import { isSupabaseAdminConfigured } from '@/lib/supabaseAdmin';
 import initialProjectsData from '@/data/initialProjects.json';
 import { Project } from '@/types';
+import { getSessionUser } from '@/lib/requireSession';
 
 export async function POST(request: NextRequest) {
+  if (!getSessionUser(request)) {
+    return NextResponse.json({ error: 'Não autorizado. Faça login novamente.' }, { status: 401 });
+  }
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;

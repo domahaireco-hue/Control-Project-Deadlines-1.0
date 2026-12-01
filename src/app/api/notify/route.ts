@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { notificationService } from '@/services/notificationService';
 import { CardMoveEvent } from '@/types';
+import { getSessionUser } from '@/lib/requireSession';
 
 export async function POST(request: NextRequest) {
+  if (!getSessionUser(request)) {
+    return NextResponse.json({ error: 'Não autorizado. Faça login novamente.' }, { status: 401 });
+  }
   try {
     const body = await request.json() as CardMoveEvent;
 

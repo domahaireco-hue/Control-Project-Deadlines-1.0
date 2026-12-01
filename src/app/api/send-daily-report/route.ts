@@ -6,11 +6,16 @@ import initialProjectsData from '@/data/initialProjects.json';
 import { Project } from '@/types';
 import { AgentMailService } from '@/services/agentMailService';
 import { PdfReportService } from '@/services/pdfReportService';
+import { getSessionUser } from '@/lib/requireSession';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
 
 export async function POST(request: NextRequest) {
+  // Envio manual pela tela: só com login (antes qualquer pessoa podia disparar e-mails por aqui)
+  if (!getSessionUser(request)) {
+    return NextResponse.json({ error: 'Não autorizado. Faça login novamente.' }, { status: 401 });
+  }
   return handleReport(request, false);
 }
 

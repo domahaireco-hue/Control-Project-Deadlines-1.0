@@ -72,6 +72,36 @@ export function hashPassword(plainText: string): string {
 }
 
 /**
+ * Senha guardada na Vercel (fora do repositório público), com hash forte scrypt.
+ * Variável: PASSWORD_HASH_<ID>, ex.: PASSWORD_HASH_BRUNO, no formato "scrypt$<salt hex>$<hash hex>".
+ * Quando existe, substitui o hash antigo escrito no código.
+ */
+export function getEnvPasswordHash(userId: string): string | null {
+  const key = `PASSWORD_HASH_${userId.replace(/^usr_/, '').toUpperCase()}`;
+  const value = process.env[key];
+  return value && value.startsWith('scrypt$') ? value.trim() : null;
+}
+
+function verifyScrypt(plainText: string, stored: string): boolean {
+  const [, saltHex, hashHex] = stored.split('$');
+  if (!saltHex || !hashHex) return false;
+  try {
+    const expected = Buffer.from(hashHex, 'hex');
+    const computed = crypto.scryptSync(plainText, Buffer.from(saltHex, 'hex'), expected.length);
+    return crypto.timingSafeEqual(computed, expected);
+  } catch {
+    return false;
+  }
+}
+
+/** Confere a senha do usuário: primeiro a da Vercel (scrypt), senão o hash antigo do código. */
+export function verifyUserPassword(plainText: string, user: ServerUserRecord): boolean {
+  const envHash = getEnvPasswordHash(user.id);
+  if (envHash) return verifyScrypt(plainText, envHash);
+  return verifyPassword(plainText, user.passwordHash);
+}
+
+/**
  * Validação com proteção contra Timing Attacks (timingSafeEqual)
  */
 export function verifyPassword(plainText: string, storedHash: string): boolean {

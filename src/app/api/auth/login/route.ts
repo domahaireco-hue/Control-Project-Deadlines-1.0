@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { SERVER_USERS, verifyPassword, createSessionToken } from '@/lib/serverAuth';
+import { SERVER_USERS, verifyUserPassword, createSessionToken } from '@/lib/serverAuth';
 
 // In-memory rate limiting para proteção contra ataques de força bruta
 const loginAttempts = new Map<string, { count: number; blockedUntil: number }>();
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     // 2. Busca usuário na base restrita do servidor
     const userRecord = SERVER_USERS.find((u) => u.email.toLowerCase() === trimmedEmail);
 
-    if (!userRecord || !verifyPassword(trimmedPassword, userRecord.passwordHash)) {
+    if (!userRecord || !verifyUserPassword(trimmedPassword, userRecord)) {
       // Registra falha para rate limiting
       const currentCount = (ipRecord?.count || 0) + 1;
       if (currentCount >= 5) {

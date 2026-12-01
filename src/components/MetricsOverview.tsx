@@ -20,6 +20,7 @@ import {
 import { useProjects } from '@/context/ProjectContext';
 import { IncentiveLawsModal } from '@/components/IncentiveLawsModal';
 import { TablesModal } from '@/components/TablesModal';
+import { isProjectInFundraising } from '@/services/spreadsheetService';
 
 export const MetricsOverview: React.FC = () => {
   const { 
@@ -63,6 +64,7 @@ export const MetricsOverview: React.FC = () => {
   const count90 = projects.filter((p) => p.columnId === 'col_90' && !p.isInTreaty && !p.isCompleted).length;
   const count60 = projects.filter((p) => p.columnId === 'col_60' && !p.isInTreaty && !p.isCompleted).length;
   const count45 = projects.filter((p) => (p.columnId === 'col_45' || p.columnId === 'col_30') && !p.isInTreaty && !p.isCompleted).length;
+  const countFundraising = projects.filter((p) => isProjectInFundraising(p)).length;
   const countRisk32 = projects.filter((p) => (p.columnId === 'col_risk' || p.columnId === 'col_32') && !p.isInTreaty && !p.isCompleted).length;
 
   // KV métricas
@@ -74,7 +76,7 @@ export const MetricsOverview: React.FC = () => {
       <div className="w-full max-w-[1920px] mx-auto space-y-3">
         
         {/* KPI Cards (Janelas 90, 60, 45, 32 Dias, Tratativa e Concluídos) - Visualização Estatística (Não clicáveis) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 select-none">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-2.5 select-none">
           
           {/* Total Projetos */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between shadow-2xs cursor-default">
@@ -136,6 +138,18 @@ export const MetricsOverview: React.FC = () => {
             </div>
             <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center text-red-700 border border-red-200">
               <Flame className="w-4 h-4" />
+            </div>
+          </div>
+
+          {/* Projetos em Captação de Recursos (sem data, sem PC, fora de tratativa, não concluídos) */}
+          <div className="bg-yellow-50/80 border border-yellow-300 rounded-xl p-2.5 flex items-center justify-between shadow-2xs cursor-default" title="Sem data de entrega, sem prestação de contas concluída, fora de tratativa e não concluídos">
+            <div>
+              <p className="text-[10px] font-bold text-yellow-800 uppercase tracking-wider">Em Captação</p>
+              <p className="text-xl font-black text-yellow-950 mt-0.5">{countFundraising}</p>
+              <p className="text-[9px] text-yellow-700 font-semibold">Sem data de entrega</p>
+            </div>
+            <div className="w-8 h-8 rounded-lg bg-yellow-100 flex items-center justify-center text-yellow-700 border border-yellow-200">
+              <Clock className="w-4 h-4" />
             </div>
           </div>
 

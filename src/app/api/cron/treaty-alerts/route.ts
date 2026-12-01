@@ -7,6 +7,7 @@ import initialProjectsData from '@/data/initialProjects.json';
 import { Project } from '@/types';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /**
  * Rotina Diária das 08:00 AM para Alertas Recorrentes de Tratativas (a cada 72 horas)

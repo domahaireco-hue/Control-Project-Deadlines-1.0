@@ -5,6 +5,7 @@ import { projectFromDb } from '@/services/projectService';
 import { AgentMailService } from '@/services/agentMailService';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /**
  * Alerta imediato de Tratativa (enviado pelo servidor).

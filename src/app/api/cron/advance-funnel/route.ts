@@ -6,6 +6,7 @@ import initialProjectsData from '@/data/initialProjects.json';
 import { Project } from '@/types';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 /**
  * Endpoint de Cron Job / Rotina Diária de Prazos

@@ -394,6 +394,42 @@ export function isProjectInDanger(project: Project): boolean {
 }
 
 /**
+ * Projeto provavelmente em captação de recursos:
+ * sem data de entrega, sem prestação de contas concluída, fora de tratativa e não concluído/finalizado.
+ */
+export function isProjectInFundraising(project: {
+  targetDate?: string | null;
+  isCompleted?: boolean;
+  isInTreaty?: boolean;
+  columnId?: string;
+  status?: string;
+  originalStatusColC?: string;
+  notes?: string;
+}): boolean {
+  if (project.targetDate) return false;
+  if (isProjectCompleted(project)) return false;
+  if (project.isInTreaty || project.columnId === 'col_treaty') return false;
+  return true;
+}
+
+/**
+ * Prazo estourado (crítico): data de entrega já passou, projeto não concluído e fora de tratativa
+ * (os que estão em tratativa já vão no Relatório 72H).
+ */
+export function getOverdueDays(project: Project, now: Date = new Date()): number | null {
+  if (!project.targetDate) return null;
+  if (isProjectCompleted(project)) return null;
+  if (project.isInTreaty || project.columnId === 'col_treaty') return null;
+  // Compara só as datas (dia de hoje no horário de Brasília)
+  const todayIso = now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const today = Date.parse(`${todayIso}T00:00:00Z`);
+  const target = Date.parse(`${project.targetDate.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(today) || Number.isNaN(target)) return null;
+  const daysLate = Math.round((today - target) / 86_400_000);
+  return daysLate >= 1 ? daysLate : null;
+}
+
+/**
  * Parser de Planilha (.xlsx ou .csv em ArrayBuffer ou Uint8Array)
  */
 export function parseSpreadsheetBuffer(

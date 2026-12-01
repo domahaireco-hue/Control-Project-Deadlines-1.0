@@ -11,18 +11,11 @@ import { AuthUser } from '@/types';
 
 // O repositório é público: a chave de sessão precisa vir do ambiente (SESSION_SECRET), senão
 // qualquer pessoa poderia gerar um token válido.
-// TRANSIÇÃO: enquanto SESSION_SECRET não for cadastrada na Vercel, usa o valor antigo para não
-// derrubar os logins atuais. Remover este valor depois de cadastrar a variável.
-const LEGACY_SESSION_SECRET = 'quest_consult_super_secret_session_key_2026_jwt_token';
-let warnedLegacySecret = false;
+// Sem SESSION_SECRET válida o login fica bloqueado (é melhor do que aceitar tokens forjáveis).
 function getSessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
   if (secret && secret.length >= 32) return secret;
-  if (!warnedLegacySecret) {
-    console.warn('[serverAuth] SESSION_SECRET não configurada: usando a chave antiga (transição, inseguro).');
-    warnedLegacySecret = true;
-  }
-  return LEGACY_SESSION_SECRET;
+  throw new Error('SESSION_SECRET não configurada (mínimo 32 caracteres).');
 }
 const SALT = process.env.AUTH_SALT || 'QUEST_CONSULT_SECURE_SALT_2026';
 

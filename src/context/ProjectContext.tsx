@@ -4,9 +4,10 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { Project, KanbanColumnConfig, KanbanColumnId, CardMoveEvent, NotificationLog, ImportResult, KvStatus, ProjectHistoryEntry } from '@/types';
 import { notificationService } from '@/services/notificationService';
 import { FunnelService, FunnelAdvanceResult } from '@/services/funnelService';
-import { parseSpreadsheetBuffer } from '@/services/spreadsheetService';
+import { parseSpreadsheetBuffer, isProjectInFundraising } from '@/services/spreadsheetService';
 import { ProjectService } from '@/services/projectService';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { summarizeChanges } from '@/lib/historyFormat';
 import { useAuth } from '@/context/AuthContext';
 import initialProjectsData from '@/data/initialProjects.json';
 
@@ -597,6 +598,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Filtra projetos por Tabela, Lei de Incentivo, Status de Tratativa e Termo de Busca
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const qPlain = q.normalize('NFD').replace(new RegExp('[\u0300-\u036f]', 'g'), '');
     return projects.filter((p) => {
       // 1. Filtro por Tabela (Abas de Origem)
       if (selectedMechanism !== 'Todos' && selectedMechanism !== 'Todas' && p.lawMechanism !== selectedMechanism) {
@@ -629,7 +631,9 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const matchLaw = (p.amendmentType || '').toLowerCase().includes(q);
       const matchNotes = (p.notes || '').toLowerCase().includes(q);
       const matchReadeq = (p.readequationNotes || '').toLowerCase().includes(q);
-      return matchName || matchCode || matchClient || matchSponsor || matchResponsible || matchStatus || matchLaw || matchNotes || matchReadeq;
+      const matchFundraising =
+        q.length >= 4 && 'em captacao de recursos'.includes(qPlain) && isProjectInFundraising(p);
+      return matchFundraising || matchName || matchCode || matchClient || matchSponsor || matchResponsible || matchStatus || matchLaw || matchNotes || matchReadeq;
     });
   }, [projects, selectedMechanism, selectedIncentiveLaw, treatyFilter, searchQuery]);
 
@@ -937,20 +941,24 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
           }
         });
 
+        // Só registra no histórico o que mudou de verdade (tags iguais, dias restantes etc. não contam)
+        const readable = summarizeChanges(changes);
+        const shouldLog = Boolean(logNote) || readable.visible.length > 0;
+
         const historyEntry: ProjectHistoryEntry = {
           id: `hist_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
           timestamp: now,
           user: getActiveUserName(),
-          action: logNote || (changes.length > 0 ? `Atualizou: ${changes.map(c => c.field).join(', ')}` : 'Edição de dados do projeto'),
-          details: changes.map(c => `${c.field}: "${c.from ?? 'vazio'}" ➔ "${c.to ?? 'vazio'}"`).join(' | '),
-          changes,
+          action: logNote || readable.action,
+          details: readable.details,
+          changes: readable.visible,
         };
 
         updatedProj = {
           ...p,
           ...updates,
           columnId: targetCol,
-          history: [historyEntry, ...(p.history || [])],
+          history: shouldLog ? [historyEntry, ...(p.history || [])] : (p.history || []),
           updatedAt: now,
         };
         return updatedProj;

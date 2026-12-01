@@ -8,12 +8,22 @@
 import { CardMoveEvent, NotificationRecipient, NotificationLog, KanbanColumnId, Project } from '@/types';
 import { isProjectCompleted, isProjectInDanger } from './spreadsheetService';
 
+/** Relatório semanal (toda segunda-feira, 08h) e envio manual pelo sistema. */
 export const DEFAULT_RECIPIENTS: NotificationRecipient[] = [
   {
     name: 'Catelani',
     email: 'catelani@questconsult.com.br',
     role: 'Diretoria / Coordenação Geral',
   },
+  {
+    name: 'Bruno Britto',
+    email: 'bruno.britto@questconsult.com.br',
+    role: 'Gestão de Prazos & Compliance',
+  },
+];
+
+/** Relatório mensal: só no dia 15 de cada mês, 08h. */
+export const MONTHLY_RECIPIENTS: NotificationRecipient[] = [
   {
     name: 'TK',
     email: 'tk@questconsult.com.br',
@@ -23,11 +33,6 @@ export const DEFAULT_RECIPIENTS: NotificationRecipient[] = [
     name: 'Lucas',
     email: 'lucas@questconsult.com.br',
     role: 'Operações & Prestação de Contas',
-  },
-  {
-    name: 'Bruno Britto',
-    email: 'bruno.britto@questconsult.com.br',
-    role: 'Gestão de Prazos & Compliance',
   },
 ];
 

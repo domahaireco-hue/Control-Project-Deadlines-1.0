@@ -131,7 +131,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 Relatório de Prazos Vencidos e Vincendos • Quest Consult (Lista Paisagem)
               </h1>
               <p className="text-[11px] text-slate-600 mt-0.5">
-                Destinatários: <strong className="text-slate-800">catelani@questconsult.com.br, tk@questconsult.com.br, lucas@questconsult.com.br, bruno.britto@questconsult.com.br</strong>
+                Destinatários: <strong className="text-slate-800">catelani@questconsult.com.br, bruno.britto@questconsult.com.br</strong>
               </p>
               <p className="text-[10px] text-slate-500 mt-0.5">
                 Filtro: <strong>{selectedMechanism}</strong>

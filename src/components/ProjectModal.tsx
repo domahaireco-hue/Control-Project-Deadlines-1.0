@@ -27,6 +27,7 @@ import { useProjects } from '@/context/ProjectContext';
 import { IncentiveLawsModal } from '@/components/IncentiveLawsModal';
 import { TablesModal } from '@/components/TablesModal';
 import { EMPTY_CELL_FALLBACK, calculateDaysRemaining, determineKanbanColumn } from '@/services/spreadsheetService';
+import { formatHistoryEntry } from '@/lib/historyFormat';
 
 interface ProjectModalProps {
   isOpen: boolean;
@@ -402,7 +403,10 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[45vh] overflow-y-auto pr-1">
-                  {projectToEdit.history.map((entry) => (
+                  {projectToEdit.history.map((rawEntry) => {
+                    const readable = formatHistoryEntry(rawEntry);
+                    const entry = { ...rawEntry, action: readable.action, details: readable.details };
+                    return (
                     <div key={entry.id} className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
                       <div className="flex items-center justify-between text-[11px] mb-1">
                         <span className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -413,13 +417,17 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                           {new Date(entry.timestamp).toLocaleString('pt-BR')}
                         </span>
                       </div>
+                      {entry.user && (
+                        <p className="text-[10px] text-slate-400 mb-1">por {entry.user}</p>
+                      )}
                       {entry.details && (
                         <p className="text-slate-600 text-[11px] bg-slate-50 p-2 rounded-lg border border-slate-100 mt-1 whitespace-pre-wrap">
                           {entry.details}
                         </p>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

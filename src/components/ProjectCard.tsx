@@ -22,6 +22,7 @@ import {
   Building
 } from 'lucide-react';
 import { useProjects } from '@/context/ProjectContext';
+import { isProjectInFundraising } from '@/services/spreadsheetService';
 
 interface ProjectCardProps {
   project: Project;
@@ -57,6 +58,15 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onEdit }) => 
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200" title="Projeto em tratativa / Prorrogação solicitada">
           <FileCheck2 className="w-3 h-3 text-indigo-600" />
           Em Tratativa
+        </span>
+      );
+    }
+
+    if (isProjectInFundraising(project)) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-yellow-50 text-yellow-800 border border-yellow-300" title="Sem data de entrega, sem prestação de contas, fora de tratativa e não concluído: provavelmente em captação de recursos">
+          <Clock className="w-3 h-3 text-yellow-600" />
+          Em Captação de Recursos
         </span>
       );
     }

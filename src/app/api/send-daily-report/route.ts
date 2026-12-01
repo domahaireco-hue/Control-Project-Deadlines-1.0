@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { notificationService, DEFAULT_RECIPIENTS } from '@/services/notificationService';
+import { notificationService, DEFAULT_RECIPIENTS, MONTHLY_RECIPIENTS } from '@/services/notificationService';
 import { ProjectService } from '@/services/projectService';
 import { isSupabaseAdminConfigured } from '@/lib/supabaseAdmin';
 import initialProjectsData from '@/data/initialProjects.json';
@@ -8,8 +8,13 @@ import { AgentMailService } from '@/services/agentMailService';
 import { PdfReportService } from '@/services/pdfReportService';
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 export async function POST(request: NextRequest) {
+  return handleReport(request, false);
+}
+
+async function handleReport(request: NextRequest, monthly: boolean) {
   try {
     let projects: Project[] = [];
     let pdfBase64: string | undefined;
@@ -34,6 +39,11 @@ export async function POST(request: NextRequest) {
       // Sem body JSON (ex: GET / Cron)
     }
 
+    // Relatório mensal (dia 15): vai só para TK e Lucas
+    if (monthly) {
+      recipients = MONTHLY_RECIPIENTS.map((r) => r.email);
+    }
+
     if (projects.length === 0 && isSupabaseAdminConfigured) {
       projects = await ProjectService.serverFetchAllProjects();
     }
@@ -55,6 +65,7 @@ export async function POST(request: NextRequest) {
       pdfBase64,
       filename,
       recipients,
+      monthly,
     });
 
     const { log, summary } = await notificationService.sendDailySummaryReport(projects);
@@ -65,7 +76,7 @@ export async function POST(request: NextRequest) {
       messageId: mailResult.messageId,
       mailError: mailResult.error,
       message: mailResult.success
-        ? 'Relatório com PDF anexo enviado com sucesso para os 4 destinatários via AgentMail.'
+        ? `Relatório com PDF anexo enviado com sucesso via AgentMail (${(recipients || DEFAULT_RECIPIENTS.map((r) => r.email)).join(', ')}).`
         : `Relatório registrado localmente, mas houve falha no envio do e-mail: ${mailResult.error || 'Erro desconhecido'}`,
       recipients: recipients || DEFAULT_RECIPIENTS.map((r) => r.email),
       log,
@@ -87,6 +98,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
   }
 
-  // Para agendadores externos tipo cron
-  return POST(request);
+  // Cron semanal (segunda) sem parâmetro; cron do dia 15 chama com ?mensal=1
+  const monthly = request.nextUrl.searchParams.get('mensal') === '1';
+  return handleReport(request, monthly);
 }

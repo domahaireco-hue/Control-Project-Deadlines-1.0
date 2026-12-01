@@ -12,16 +12,10 @@ import { isProjectCompleted } from './spreadsheetService';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 
 // Somente servidor (o navegador não importa mais este arquivo).
-// TRANSIÇÃO: a chave antiga fica como reserva só até AGENTMAIL_API_KEY / AGENTMAIL_INBOX_ID serem
-// cadastrados na Vercel. Ela já está exposta no histórico público do repositório e será trocada;
-// depois disso estas duas reservas devem ser removidas.
-const LEGACY_AGENTMAIL_API_KEY = 'am_us_51fa636ef919e5a8f7a699f8742423c7b3a4d19b4988361a3047583d10e76839';
-const LEGACY_AGENTMAIL_INBOX_ID = 'b-6243@agentmail.to';
-const AGENTMAIL_API_KEY = process.env.AGENTMAIL_API_KEY || LEGACY_AGENTMAIL_API_KEY;
-const AGENTMAIL_INBOX_ID = process.env.AGENTMAIL_INBOX_ID || LEGACY_AGENTMAIL_INBOX_ID;
-if (!process.env.AGENTMAIL_API_KEY) {
-  console.warn('[AgentMailService] AGENTMAIL_API_KEY não configurada: usando a chave antiga (transição).');
-}
+// A chave e a caixa vêm só das variáveis de ambiente (Vercel). Nunca colocar a chave no código:
+// o repositório é público.
+const AGENTMAIL_API_KEY = process.env.AGENTMAIL_API_KEY || '';
+const AGENTMAIL_INBOX_ID = process.env.AGENTMAIL_INBOX_ID || '';
 
 const TREATY_ALERT_RECIPIENT = 'catelani@questconsult.com.br';
 const WHATSAPP_ALERT_PHONE = '5511992434262';
@@ -52,9 +46,30 @@ export class AgentMailService {
    * para que seja possível conferir depois se cada alerta saiu (ou por que falhou).
    */
   public static async sendEmail(params: SendMailParams): Promise<SendMailResult> {
-    const result = await this.deliver(params);
+    let result = await this.deliver(params);
+    if (result.success && result.messageId && (await this.isRepeatedMessageId(result.messageId))) {
+      console.error('[AgentMailService] message_id repetido (resposta reaproveitada, e-mail não saiu):', result.messageId);
+      result = { success: false, messageId: result.messageId, error: 'message_id repetido: envio não confirmado' };
+    }
     await this.logDelivery(params, result);
     return result;
+  }
+
+  /** Cada e-mail enviado de verdade recebe um message_id novo; repetido indica resposta reaproveitada. */
+  private static async isRepeatedMessageId(messageId: string): Promise<boolean> {
+    const admin = getSupabaseAdmin();
+    if (!admin) return false;
+    try {
+      const { data } = await admin
+        .from('notification_logs')
+        .select('id')
+        .eq('status', 'SENT')
+        .eq('event_data->>messageId', messageId)
+        .limit(1);
+      return Boolean(data && data.length > 0);
+    } catch {
+      return false;
+    }
   }
 
   private static async logDelivery(params: SendMailParams, result: SendMailResult): Promise<void> {
@@ -115,6 +130,9 @@ export class AgentMailService {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(payload),
+          // Sem isto o Next.js guarda a resposta e, com o mesmo texto, devolve o envio antigo
+          // sem mandar nada (foi o que aconteceu com o Relatório 72H depois de 14/11).
+          cache: 'no-store',
         }
       );
 
@@ -141,29 +159,29 @@ export class AgentMailService {
   }
 
   /**
-   * Dispara o Relatório Oficial Semanal com o arquivo PDF paisagem em anexo
-   * para os 4 destinatários cadastrados.
+   * Dispara o Relatório Oficial com o arquivo PDF paisagem em anexo
+   * (semanal: Catelani e Bruno Britto; mensal, dia 15: TK e Lucas).
    */
   public static async sendReportWithPdfAttachment({
     pdfBase64,
     filename,
     recipients,
+    monthly = false,
   }: {
     pdfBase64: string;
     filename?: string;
     recipients?: string[];
+    monthly?: boolean;
   }): Promise<SendMailResult> {
+    // Semanal: Catelani e Bruno Britto. TK e Lucas recebem só o mensal (dia 15).
     const to = recipients && recipients.length > 0
       ? recipients
-      : [
-          'catelani@questconsult.com.br',
-          'tk@questconsult.com.br',
-          'lucas@questconsult.com.br',
-          'bruno.britto@questconsult.com.br',
-        ];
+      : ['catelani@questconsult.com.br', 'bruno.britto@questconsult.com.br'];
 
-    const dateFormatted = new Date().toLocaleDateString('pt-BR');
-    const subject = `[QUEST CONSULT - ${dateFormatted}] Relatório de Prazos Vencidos / Vincendos`;
+    const dateFormatted = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const subject = monthly
+      ? `[QUEST CONSULT - ${dateFormatted}] Relatório Mensal de Prazos Vencidos / Vincendos`
+      : `[QUEST CONSULT - ${dateFormatted}] Relatório de Prazos Vencidos / Vincendos`;
 
     const text = `Prezados,
 
@@ -383,6 +401,112 @@ Acesse o sistema para registrar despachos e atualizações.`;
 
         <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font-size: 12px; color: #475569;">
           ⏰ <strong>Frequência de envio:</strong> Este resumo é disparado automaticamente a cada 72 horas às 08:00 AM via AgentMail para acompanhamento de prorrogações.
+        </div>
+
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">
+          Quest Consult • Gestão Inteligente de Prazos e Compliance
+        </p>
+      </div>
+    `;
+
+    return this.sendEmail({
+      to: [TREATY_ALERT_RECIPIENT],
+      subject,
+      text,
+      html,
+    });
+  }
+
+  /**
+   * Alerta a cada 3 dias para o Catelani com os projetos de prazo estourado (crítico):
+   * data de entrega já passou, não concluídos e fora de tratativa.
+   */
+  public static async sendOverdueDigest(
+    overdue: { project: Project; daysLate: number }[]
+  ): Promise<SendMailResult> {
+    if (overdue.length === 0) {
+      return { success: true };
+    }
+
+    const count = overdue.length;
+    const dateFormatted = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const subject = `🚨 [PRAZO ESTOURADO - ${dateFormatted}] ${count} projeto(s) com prazo vencido • Quest Consult`;
+    const fmtDate = (d: string | null) => {
+      if (!d) return 'Sem data';
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : d;
+    };
+    const cleanCode = (c: string) => (c && c !== 'Sem informação Migrada' ? c.split('\n')[0] : 'S/N');
+    const cleanNotes = (n: string) => (n && n !== 'Sem informação Migrada' ? n : '—');
+
+    const rowsText = overdue
+      .map(
+        ({ project: p, daysLate }, idx) =>
+          `${idx + 1}. ${p.name} | Código: ${cleanCode(p.code)} | ${p.lawMechanism}${p.amendmentType ? ` (${p.amendmentType})` : ''} | Entrega: ${fmtDate(p.targetDate)} | Vencido há ${daysLate} dia(s)`
+      )
+      .join('\n');
+
+    const text = `QUEST CONSULT • CONTROLE DE PRAZOS
+Alerta de Prazo Estourado (a cada 3 dias - 08:00)
+
+Olá Thiago Catelani,
+
+Existem ${count} projeto(s) com a data de entrega vencida, que não estão concluídos nem em tratativa:
+
+${rowsText}
+
+Ação recomendada: pedir prorrogação, marcar como em tratativa ou registrar a conclusão no sistema.`;
+
+    const rowsHtml = overdue
+      .map(
+        ({ project: p, daysLate }, idx) => `
+        <tr style="border-bottom: 1px solid #fecaca; ${idx % 2 === 0 ? 'background-color: #fef2f2;' : 'background-color: #ffffff;'}">
+          <td style="padding: 10px 8px; font-weight: bold; font-size: 12px; color: #b91c1c;">${idx + 1}</td>
+          <td style="padding: 10px 8px; font-size: 12px; color: #0f172a;">
+            <strong>${p.name}</strong>
+            <span style="display: block; font-size: 11px; color: #64748b;">#${cleanCode(p.code)} • ${p.lawMechanism} ${p.amendmentType ? `(${p.amendmentType})` : ''}</span>
+          </td>
+          <td style="padding: 10px 8px; font-size: 12px; color: #334155; white-space: nowrap;">${fmtDate(p.targetDate)}</td>
+          <td style="padding: 10px 8px; font-size: 12px; font-weight: bold; color: #dc2626; white-space: nowrap;">${daysLate} dia(s)</td>
+          <td style="padding: 10px 8px; font-size: 11px; color: #64748b;">${cleanNotes(p.notes)}</td>
+        </tr>
+      `
+      )
+      .join('');
+
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 720px; margin: 0 auto; padding: 24px; border: 1px solid #fecaca; border-radius: 12px; background-color: #ffffff;">
+        <div style="background: linear-gradient(135deg, #dc2626, #b91c1c); padding: 18px 24px; border-radius: 8px; color: #ffffff; margin-bottom: 20px;">
+          <h2 style="margin: 0; font-size: 18px; font-weight: 800;">QUEST CONSULT • PRAZO ESTOURADO</h2>
+          <p style="margin: 4px 0 0 0; font-size: 12px; opacity: 0.9;">${count} projeto(s) com data de entrega vencida</p>
+        </div>
+
+        <p style="font-size: 14px; color: #334155; line-height: 1.5;">
+          Olá <strong>Thiago Catelani</strong>,
+        </p>
+        <p style="font-size: 14px; color: #334155; line-height: 1.5;">
+          Os projetos abaixo estão com a <strong>data de entrega vencida</strong> e não estão concluídos nem em tratativa:
+        </p>
+
+        <table style="width: 100%; border-collapse: collapse; margin: 16px 0; border: 1px solid #fecaca;">
+          <thead>
+            <tr style="background-color: #b91c1c; color: #ffffff; font-size: 11px; text-align: left;">
+              <th style="padding: 8px;">#</th>
+              <th style="padding: 8px;">Projeto</th>
+              <th style="padding: 8px;">Entrega</th>
+              <th style="padding: 8px;">Vencido há</th>
+              <th style="padding: 8px;">Última observação</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+
+        <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font-size: 12px; color: #475569;">
+          <strong>Ação recomendada:</strong> pedir prorrogação, marcar como em tratativa ou registrar a conclusão no sistema.<br />
+          ⏰ Este alerta é enviado automaticamente a cada 3 dias às 08:00 enquanto houver prazo estourado.
         </div>
 
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />

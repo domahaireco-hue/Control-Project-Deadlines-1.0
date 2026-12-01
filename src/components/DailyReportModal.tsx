@@ -162,10 +162,10 @@ Quest Consult • Gestão de Prazos & Compliance`;
             <div className="flex items-center justify-between mb-2">
               <h3 className="font-bold text-slate-800 uppercase tracking-wider text-[10.5px] flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-sky-600" />
-                <span>Destinatários Oficiais do Relatório (4)</span>
+                <span>Destinatários Oficiais do Relatório ({DEFAULT_RECIPIENTS.length})</span>
               </h3>
               <span className="text-[9.5px] text-emerald-700 bg-emerald-100 font-bold px-2 py-0.2 rounded">
-                Catelani, TK, Lucas e Bruno Britto
+                Catelani e Bruno Britto (toda segunda) • TK e Lucas só no dia 15
               </span>
             </div>
             

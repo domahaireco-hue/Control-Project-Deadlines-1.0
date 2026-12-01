@@ -34,6 +34,11 @@ export function getSupabaseAdmin(): SupabaseClient | null {
         persistSession: false,
         autoRefreshToken: false,
       },
+      // Leituras do servidor sempre direto do banco (o cache do Next.js devolvia dados antigos).
+      global: {
+        fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+          fetch(input, { ...init, cache: 'no-store' }),
+      },
     });
   }
 

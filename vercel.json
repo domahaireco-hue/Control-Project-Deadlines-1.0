@@ -11,7 +11,15 @@
       "schedule": "0 11 * * 1"
     },
     {
+      "path": "/api/send-daily-report?mensal=1",
+      "schedule": "0 11 15 * *"
+    },
+    {
       "path": "/api/cron/treaty-alerts",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/overdue-alerts",
       "schedule": "0 11 * * *"
     }
   ],

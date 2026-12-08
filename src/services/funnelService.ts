@@ -60,6 +60,16 @@ export class FunnelService {
           };
         }
 
+        // Prestação de contas enviada: fica parada na coluna própria, sem avançar no funil
+        if (project.columnId === 'col_accountability') {
+          unchangedCount++;
+          return {
+            ...project,
+            isInTreaty: false,
+            daysRemaining: project.targetDate ? calculateDaysRemaining(project.targetDate) : project.daysRemaining,
+          };
+        }
+
         // Se não tem data alvo, mantém
         if (!project.targetDate) {
           unchangedCount++;

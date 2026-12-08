@@ -15,12 +15,13 @@ import {
   HelpCircle,
   Plus,
   Check,
-  Scale
+  Scale,
+  Send
 } from 'lucide-react';
 import { useProjects } from '@/context/ProjectContext';
 import { IncentiveLawsModal } from '@/components/IncentiveLawsModal';
 import { TablesModal } from '@/components/TablesModal';
-import { isProjectInFundraising } from '@/services/spreadsheetService';
+import { isProjectInFundraising, isAccountabilitySent } from '@/services/spreadsheetService';
 
 export const MetricsOverview: React.FC = () => {
   const { 
@@ -60,6 +61,7 @@ export const MetricsOverview: React.FC = () => {
   // Contadores por coluna ajustadas (90, 60, 45, 32)
   const countCompleted = projects.filter((p) => p.isCompleted).length;
   const countTreaty = projects.filter((p) => p.isInTreaty && !p.isCompleted).length;
+  const countAccountability = projects.filter((p) => isAccountabilitySent(p)).length;
   const countActive = projects.filter((p) => !p.isCompleted && (!p.isInTreaty || p.status?.includes('Prorrogação'))).length;
   const count90 = projects.filter((p) => p.columnId === 'col_90' && !p.isInTreaty && !p.isCompleted).length;
   const count60 = projects.filter((p) => p.columnId === 'col_60' && !p.isInTreaty && !p.isCompleted).length;
@@ -76,7 +78,7 @@ export const MetricsOverview: React.FC = () => {
       <div className="w-full max-w-[1920px] mx-auto space-y-3">
         
         {/* KPI Cards (Janelas 90, 60, 45, 32 Dias, Tratativa e Concluídos) - Visualização Estatística (Não clicáveis) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-2.5 select-none">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2.5 select-none">
           
           {/* Total Projetos */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between shadow-2xs cursor-default">
@@ -165,12 +167,24 @@ export const MetricsOverview: React.FC = () => {
             </div>
           </div>
 
+          {/* Prestação de Contas Enviada (aguardando análise) */}
+          <div className="bg-slate-100 border border-slate-300 rounded-xl p-2.5 flex items-center justify-between shadow-2xs cursor-default">
+            <div>
+              <p className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">PC Enviada</p>
+              <p className="text-xl font-black text-slate-900 mt-0.5">{countAccountability}</p>
+              <p className="text-[9px] text-slate-600 font-semibold">Aguardando análise</p>
+            </div>
+            <div className="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center text-slate-700 border border-slate-300">
+              <Send className="w-4 h-4" />
+            </div>
+          </div>
+
           {/* Projetos Concluídos */}
           <div className="bg-teal-50/80 border border-teal-300 rounded-xl p-2.5 flex items-center justify-between shadow-2xs cursor-default">
             <div>
               <p className="text-[10px] font-bold text-teal-800 uppercase tracking-wider">Concluídos</p>
               <p className="text-xl font-black text-teal-950 mt-0.5">{countCompleted}</p>
-              <p className="text-[9px] text-teal-700 font-semibold">PC Apresentada</p>
+              <p className="text-[9px] text-teal-700 font-semibold">Finalizados</p>
             </div>
             <div className="w-8 h-8 rounded-lg bg-teal-100 flex items-center justify-center text-teal-800 border border-teal-200">
               <CheckCircle2 className="w-4 h-4" />

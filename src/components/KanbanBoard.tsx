@@ -70,9 +70,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ onEditProject }) => {
         </button>
       </div>
 
-      {/* Grid das 6 Colunas Kanban (Exibido na tela quando activeView === 'kanban') */}
+      {/* Grid das 7 Colunas Kanban (Exibido na tela quando activeView === 'kanban') */}
       {activeView === 'kanban' && (
-        <div className="kanban-board-container grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="kanban-board-container grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
           {columns.map((col) => {
             const colProjects = filteredProjects.filter((p) => {
               // 1. Concluídos: projetos finalizados com PC apresentada / aprovada
@@ -91,7 +91,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ onEditProject }) => {
                 return false;
               }
 
-              // 3. Prazos Regulares (90, 60, 45, 32 Dias)
+              // 3. Prestação de Contas Enviada: aguardando análise do órgão (não é prorrogação)
+              if (col.id === 'col_accountability') {
+                return p.columnId === 'col_accountability';
+              }
+              if (p.columnId === 'col_accountability') {
+                return false;
+              }
+
+              // 4. Prazos Regulares (90, 60, 45, 32 Dias)
               return (
                 p.columnId === col.id || 
                 (col.id === 'col_45' && (p.columnId as string) === 'col_30') ||

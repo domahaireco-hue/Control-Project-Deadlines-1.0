@@ -106,6 +106,12 @@ export class PdfReportService {
         title: '5. EM TRATATIVA (Prorrogação Solicitada / Em Análise no Órgão)',
         color: [126, 34, 206], // purple-700
       },
+      {
+        id: 'col_accountability',
+        matchIds: ['col_accountability'],
+        title: '6. PRESTAÇÃO DE CONTAS ENVIADA (Aguardando Análise do Órgão)',
+        color: [71, 85, 105], // slate-600
+      },
     ];
 
     let currentY = 30;
@@ -152,6 +158,8 @@ export class PdfReportService {
           let daysLabel = 'Sem Prazo';
           if (proj.isInTreaty) {
             daysLabel = 'Em Tratativa';
+          } else if (proj.columnId === 'col_accountability') {
+            daysLabel = 'PC Enviada';
           } else if (days !== null && days !== undefined) {
             if (days <= 0) {
               daysLabel = `VENCIDO (${Math.abs(days)}d)`;

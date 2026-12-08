@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { Project, KanbanColumnConfig, KanbanColumnId, CardMoveEvent, NotificationLog, ImportResult, KvStatus, ProjectHistoryEntry } from '@/types';
 import { notificationService } from '@/services/notificationService';
 import { FunnelService, FunnelAdvanceResult } from '@/services/funnelService';
-import { parseSpreadsheetBuffer, isProjectInFundraising } from '@/services/spreadsheetService';
+import { parseSpreadsheetBuffer, isProjectInFundraising, calculateDaysRemaining, determineKanbanColumn } from '@/services/spreadsheetService';
 import { ProjectService } from '@/services/projectService';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { summarizeChanges } from '@/lib/historyFormat';
@@ -94,9 +94,20 @@ export const KANBAN_COLUMNS: KanbanColumnConfig[] = [
     headerBg: 'bg-gradient-to-r from-purple-700 to-indigo-800 text-white',
   },
   {
+    id: 'col_accountability',
+    title: 'Prestação de Contas Enviada',
+    subtitle: 'PC enviada ao órgão / Aguardando análise',
+    badgeLabel: 'PC Enviada',
+    accentColor: '#475569', // slate
+    lightBg: 'bg-slate-50/70',
+    borderClass: 'border-slate-300',
+    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+    headerBg: 'bg-gradient-to-r from-slate-600 to-slate-800 text-white',
+  },
+  {
     id: 'col_completed',
     title: 'Concluídos / Finalizados',
-    subtitle: 'Prestação de contas apresentada / Finalizado',
+    subtitle: 'PC aprovada / Projeto finalizado',
     badgeLabel: 'Finalizado',
     accentColor: '#0d9488', // teal
     lightBg: 'bg-teal-50/60',
@@ -193,7 +204,7 @@ function normalizeColumn(col: string, isCompleted?: boolean, isInTreaty?: boolea
   if ((isInTreaty || col === 'col_treaty') && !isCompleted) return 'col_treaty';
   if (col === 'col_30') return 'col_45';
   if (col === 'col_32') return 'col_risk';
-  if (col === 'col_90' || col === 'col_60' || col === 'col_45' || col === 'col_risk' || col === 'col_treaty' || col === 'col_completed') return col as KanbanColumnId;
+  if (col === 'col_90' || col === 'col_60' || col === 'col_45' || col === 'col_risk' || col === 'col_treaty' || col === 'col_accountability' || col === 'col_completed') return col as KanbanColumnId;
   return 'col_90';
 }
 
@@ -662,6 +673,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
         columnId: normalizedTo,
         isCompleted: isMovingToCompleted,
         isInTreaty: isMovingToCompleted ? false : (isMovingToTreaty ? true : false),
+        tags: isMovingToTreaty ? project.tags : (project.tags || []).filter((t) => t !== 'Projetos em Tratativa'),
         daysRemaining: isMovingToCompleted ? null : project.daysRemaining,
         isManualColumn: true,
         history: [historyEntry, ...(project.history || [])],
@@ -780,11 +792,20 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
           timestamp: now,
           user: getActiveUserName(),
           action: newInTreaty ? 'Marcado como Em Tratativa' : 'Removido de Tratativa',
-          details: newInTreaty ? 'Projeto em prorrogação ou prestação de contas' : 'Retornado ao fluxo normal',
+          details: newInTreaty ? 'Prorrogação solicitada / em análise no órgão' : 'Retornado ao fluxo normal',
         };
+        // A coluna acompanha a marca: entrar leva para "Em Tratativa"; sair devolve à janela de prazo
+        // (antes a coluna ficava presa em col_treaty e o cartão continuava na Tratativa).
+        const newColumn: KanbanColumnId = newInTreaty
+          ? 'col_treaty'
+          : p.columnId === 'col_treaty'
+            ? (p.targetDate ? determineKanbanColumn(calculateDaysRemaining(p.targetDate)) : 'col_90')
+            : p.columnId;
         updatedProj = {
           ...p,
           isInTreaty: newInTreaty,
+          columnId: newColumn,
+          isManualColumn: newInTreaty ? true : p.columnId === 'col_treaty' ? false : p.isManualColumn,
           tags: newTags,
           history: [historyEntry, ...(p.history || [])],
           updatedAt: now,
@@ -932,6 +953,18 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (targetCol === 'col_treaty') updates.isInTreaty = true;
           else if (p.columnId === 'col_treaty') updates.isInTreaty = false;
         }
+        // Mesma coisa para Concluídos: sair da coluna pelo formulário desmarca o concluído
+        if (updates.isCompleted === undefined && updates.columnId && updates.columnId !== p.columnId) {
+          if (targetCol === 'col_completed') {
+            updates.isCompleted = true;
+            updates.isInTreaty = false;
+            updates.daysRemaining = null;
+          } else if (p.isCompleted || p.columnId === 'col_completed') {
+            updates.isCompleted = false;
+          }
+        }
+        // Prestação de contas enviada não é tratativa
+        if (targetCol === 'col_accountability') updates.isInTreaty = false;
         enteredTreaty = !p.isInTreaty && (updates.isInTreaty === true || (targetCol === 'col_treaty' && p.columnId !== 'col_treaty'));
 
         const changes: { field: string; from: any; to: any }[] = [];

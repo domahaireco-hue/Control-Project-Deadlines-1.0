@@ -356,6 +356,9 @@ export function isProjectCompleted(project: {
   originalStatusColC?: string;
   notes?: string;
 }): boolean {
+  // Escolha explícita do usuário: PC enviada (aguardando análise) não é concluído,
+  // mesmo que o status diga "PC enviada" / "apresentada".
+  if (project.columnId === 'col_accountability') return false;
   if (project.isCompleted === true || project.columnId === 'col_completed') {
     return true;
   }
@@ -388,6 +391,7 @@ export function isProjectCompleted(project: {
 export function isProjectInDanger(project: Project): boolean {
   if (isProjectCompleted(project)) return false;
   if (project.isInTreaty || project.columnId === 'col_treaty') return false;
+  if (isAccountabilitySent(project)) return false;
   if (project.columnId === 'col_risk' || (project.columnId as string) === 'col_32') return true;
   if (project.daysRemaining !== null && project.daysRemaining !== undefined && project.daysRemaining <= 32) return true;
   return false;
@@ -409,7 +413,16 @@ export function isProjectInFundraising(project: {
   if (project.targetDate) return false;
   if (isProjectCompleted(project)) return false;
   if (project.isInTreaty || project.columnId === 'col_treaty') return false;
+  if (isAccountabilitySent(project)) return false;
   return true;
+}
+
+/**
+ * Prestação de contas enviada ao órgão (aguardando análise). Não é tratativa (prorrogação)
+ * nem concluído: fica numa coluna própria e não gera alerta de prazo.
+ */
+export function isAccountabilitySent(project: { columnId?: string; isInTreaty?: boolean; isCompleted?: boolean }): boolean {
+  return project.columnId === 'col_accountability' && !project.isInTreaty && !project.isCompleted;
 }
 
 /**
@@ -420,6 +433,7 @@ export function getOverdueDays(project: Project, now: Date = new Date()): number
   if (!project.targetDate) return null;
   if (isProjectCompleted(project)) return null;
   if (project.isInTreaty || project.columnId === 'col_treaty') return null;
+  if (isAccountabilitySent(project)) return null;
   // Compara só as datas (dia de hoje no horário de Brasília)
   const todayIso = now.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const today = Date.parse(`${todayIso}T00:00:00Z`);
@@ -599,8 +613,12 @@ export function parseSpreadsheetBuffer(
         existing.daysRemaining = evalResult.daysRemaining !== null ? evalResult.daysRemaining : existing.daysRemaining;
         existing.status = evalResult.status;
         existing.originalStatusColC = statusCRaw;
-        existing.isCompleted = evalResult.isCompleted;
-        existing.isInTreaty = evalResult.isInTreaty;
+        // PC enviada marcada à mão no sistema vale mais que o texto da planilha
+        const keepAccountability = existing.isManualColumn && existing.columnId === 'col_accountability';
+        if (!keepAccountability) {
+          existing.isCompleted = evalResult.isCompleted;
+          existing.isInTreaty = evalResult.isInTreaty;
+        }
         existing.lawMechanism = lawMechanism;
         if (!existing.isManualColumn) {
           existing.columnId = evalResult.columnId;

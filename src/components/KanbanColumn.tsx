@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { KanbanColumnConfig, Project } from '@/types';
 import { ProjectCard } from './ProjectCard';
 import { useProjects } from '@/context/ProjectContext';
-import { Layers, ShieldAlert, Clock, CheckCircle2, FileCheck2 } from 'lucide-react';
+import { Layers, ShieldAlert, Clock, CheckCircle2, FileCheck2, Send } from 'lucide-react';
 
 interface KanbanColumnProps {
   column: KanbanColumnConfig;
@@ -61,6 +61,15 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           badgeLabelColor: 'text-purple-800',
           dropHighlight: 'ring-2 ring-purple-500 bg-purple-100/60 scale-[1.01]',
         };
+      case 'col_accountability':
+        return {
+          gradient: 'linear-gradient(135deg, #475569 0%, #1e293b 100%)',
+          borderClass: 'border-slate-300',
+          containerBg: 'bg-slate-50/40',
+          subtextColor: '#e2e8f0',
+          badgeLabelColor: 'text-slate-800',
+          dropHighlight: 'ring-2 ring-slate-500 bg-slate-100/60 scale-[1.01]',
+        };
       case 'col_completed':
         return {
           gradient: 'linear-gradient(135deg, #0d9488 0%, #065f46 100%)',
@@ -92,6 +101,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         return <CheckCircle2 className="w-4 h-4 text-white" />;
       case 'col_treaty':
         return <FileCheck2 className="w-4 h-4 text-white" />;
+      case 'col_accountability':
+        return <Send className="w-4 h-4 text-white" />;
       case 'col_risk':
       case 'col_32':
         return <ShieldAlert className="w-4 h-4 text-white" />;

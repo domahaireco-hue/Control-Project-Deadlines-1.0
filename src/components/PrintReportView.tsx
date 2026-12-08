@@ -78,14 +78,25 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       badge: 'bg-purple-100 text-purple-900 border-purple-300',
       color: '#7e22ce',
     },
+    {
+      id: 'col_accountability',
+      matchIds: ['col_accountability'],
+      title: '6. PRESTAÇÃO DE CONTAS ENVIADA (Aguardando Análise do Órgão)',
+      subtitle: 'PC já enviada, não precisa de prorrogação',
+      badge: 'bg-slate-100 text-slate-900 border-slate-300',
+      color: '#475569',
+    },
   ];
 
-  const formatDaysText = (days: number | null | undefined, isInTreaty?: boolean, isCompleted?: boolean) => {
+  const formatDaysText = (days: number | null | undefined, isInTreaty?: boolean, isCompleted?: boolean, isPcSent?: boolean) => {
     if (isCompleted) {
-      return { text: 'Concluído (PC)', isOverdue: false, isWarning: false, isTreaty: false, isCompleted: true };
+      return { text: 'Concluído', isOverdue: false, isWarning: false, isTreaty: false, isCompleted: true };
     }
     if (isInTreaty) {
       return { text: 'Em Tratativa', isOverdue: false, isWarning: false, isTreaty: true, isCompleted: false };
+    }
+    if (isPcSent) {
+      return { text: 'PC Enviada', isOverdue: false, isWarning: false, isTreaty: false, isCompleted: false };
     }
     if (days === null || days === undefined) {
       return { text: 'Sem Prazo', isOverdue: false, isWarning: false, isTreaty: false, isCompleted: false };
@@ -232,7 +243,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                   </thead>
                   <tbody>
                     {groupProjects.map((proj, idx) => {
-                      const daysInfo = formatDaysText(proj.daysRemaining, proj.isInTreaty, proj.isCompleted);
+                      const daysInfo = formatDaysText(proj.daysRemaining, proj.isInTreaty, proj.isCompleted, proj.columnId === 'col_accountability');
                       const formattedDate = formatDatePtBr(proj.targetDate);
                       const isProac = proj.lawMechanism === 'PROAC' || (proj.lawMechanism && proj.lawMechanism.toUpperCase().includes('PROAC'));
 
@@ -308,6 +319,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             {proj.isInTreaty && !proj.isCompleted && (
                               <span className="block text-[8px] font-bold text-purple-700 uppercase">
                                 [Em Tratativa]
+                              </span>
+                            )}
+                            {proj.columnId === 'col_accountability' && !proj.isInTreaty && (
+                              <span className="block text-[8px] font-bold text-slate-700 uppercase">
+                                [PC Enviada]
                               </span>
                             )}
                             {proj.readequationNotes && (

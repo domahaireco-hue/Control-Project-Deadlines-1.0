@@ -19,7 +19,8 @@ import {
   HelpCircle,
   FileCheck2,
   CalendarCheck2,
-  Building
+  Building,
+  Send
 } from 'lucide-react';
 import { useProjects } from '@/context/ProjectContext';
 import { isProjectInFundraising } from '@/services/spreadsheetService';
@@ -43,9 +44,19 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onEdit }) => 
     // Se o projeto estiver marcado como Concluído (PC apresentada / aprovada)
     if (project.isCompleted) {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-teal-100 text-teal-900 border border-teal-300" title="Prestação de Contas Apresentada / Concluído">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-teal-100 text-teal-900 border border-teal-300" title="Projeto concluído / finalizado">
           <FileCheck2 className="w-3.5 h-3.5 text-teal-700" />
-          Concluído (PC Apresentada)
+          Concluído
+        </span>
+      );
+    }
+
+    // Prestação de contas enviada ao órgão (aguardando análise)
+    if (project.columnId === 'col_accountability' && !project.isInTreaty) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-300" title="Prestação de contas enviada ao órgão, aguardando análise">
+          <Send className="w-3 h-3 text-slate-600" />
+          PC Enviada
         </span>
       );
     }
@@ -418,6 +429,16 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, onEdit }) => 
                 <FileCheck2 className="w-3.5 h-3.5 text-purple-600" />
                 <span>{project.isInTreaty ? 'Remover de Tratativa' : 'Marcar como Em Tratativa'}</span>
               </button>
+
+              {project.columnId !== 'col_accountability' && (
+                <button
+                  onClick={() => handleQuickMove('col_accountability')}
+                  className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100 flex items-center gap-2"
+                >
+                  <Send className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Marcar como PC Enviada</span>
+                </button>
+              )}
 
               <div className="border-t border-slate-100 my-1"></div>
               <p className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase">Mover para Coluna</p>

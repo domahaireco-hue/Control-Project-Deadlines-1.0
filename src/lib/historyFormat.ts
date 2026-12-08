@@ -55,6 +55,7 @@ const COLUMN_LABELS: Record<string, string> = {
   col_32: '32 Dias (Risco)',
   col_risk: '32 Dias (Risco)',
   col_treaty: 'Em Tratativa',
+  col_accountability: 'Prestação de Contas Enviada',
   col_completed: 'Concluídos',
 };
 
@@ -145,7 +146,7 @@ export function summarizeChanges(changes: Change[]): { action: string; details: 
 /** Traduz códigos que aparecem em textos livres de registros antigos. */
 function translateCodes(text: string): string {
   return text
-    .replace(/\bcol_(90|60|45|30|32|risk|treaty|completed)\b/g, (m) => COLUMN_LABELS[m] || m)
+    .replace(/\bcol_(90|60|45|30|32|risk|treaty|accountability|completed)\b/g, (m) => COLUMN_LABELS[m] || m)
     .replace(/"(nao_enviado|em_aprovacao|aprovada|reprovada)"/g, (_m, k) => `"${KV_LABELS[k]}"`);
 }
 

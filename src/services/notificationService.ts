@@ -44,6 +44,7 @@ export const COLUMN_NAMES: Record<KanbanColumnId, string> = {
   col_30: '45 Dias (Alerta de Prorrogação)',
   col_risk: '32 Dias (<= 32 dias - Limite Legal de Prorrogação)',
   col_treaty: 'Em Tratativa (Prorrogação Solicitada)',
+  col_accountability: 'Prestação de Contas Enviada (Aguardando Análise)',
   col_completed: 'Concluídos / Finalizados',
 };
 

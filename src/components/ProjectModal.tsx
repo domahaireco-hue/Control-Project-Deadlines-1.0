@@ -177,6 +177,31 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     }
   };
 
+  // Situação exibida no formulário (derivada da coluna e da marca de tratativa)
+  const situation: 'normal' | 'treaty' | 'accountability' = isInTreaty
+    ? 'treaty'
+    : columnId === 'col_accountability'
+      ? 'accountability'
+      : 'normal';
+
+  const handleSituationChange = (next: 'normal' | 'treaty' | 'accountability') => {
+    if (next === 'treaty') {
+      setIsInTreaty(true);
+      setColumnId('col_treaty');
+      setIsManualColumn(true);
+    } else if (next === 'accountability') {
+      setIsInTreaty(false);
+      setColumnId('col_accountability');
+      setIsManualColumn(true);
+    } else {
+      setIsInTreaty(false);
+      if (columnId === 'col_treaty' || columnId === 'col_accountability') {
+        setColumnId(targetDate ? determineKanbanColumn(calculateDaysRemaining(targetDate)) : 'col_90');
+        setIsManualColumn(false);
+      }
+    }
+  };
+
   const handleRegisterNote = () => {
     if (!projectToEdit) return;
     if (!newHistoryNote.trim() && !newStatusInput.trim()) return;
@@ -722,21 +747,31 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             </div>
           )}
 
-          {/* Flag de Projeto em Tratativa */}
-          <div className="p-3 bg-purple-50/70 border border-purple-200 rounded-xl flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold text-purple-950">Projeto em Tratativa / Prestação de Contas</p>
-              <p className="text-[11px] text-purple-700">Não precisa pedir prorrogação (prestação de contas apresentada / em análise).</p>
+          {/* Situação do projeto: fluxo normal, Em Tratativa (prorrogação) ou Prestação de Contas Enviada */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+            <p className="text-xs font-bold text-slate-900">Situação do projeto</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {([
+                { key: 'normal', label: 'Fluxo normal', hint: 'Segue as janelas de prazo', on: 'border-emerald-500 bg-emerald-50 text-emerald-900' },
+                { key: 'treaty', label: 'Em Tratativa', hint: 'Prorrogação solicitada / em análise', on: 'border-purple-500 bg-purple-50 text-purple-900' },
+                { key: 'accountability', label: 'Prestação de Contas Enviada', hint: 'PC enviada, aguardando análise', on: 'border-slate-600 bg-slate-100 text-slate-900' },
+              ] as const).map((opt) => {
+                const selected = situation === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => handleSituationChange(opt.key)}
+                    className={`text-left p-2 rounded-lg border-2 transition-colors ${
+                      selected ? opt.on : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                    }`}
+                  >
+                    <span className="block text-xs font-bold">{opt.label}</span>
+                    <span className="block text-[10.5px] opacity-80">{opt.hint}</span>
+                  </button>
+                );
+              })}
             </div>
-            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-purple-900">
-              <input
-                type="checkbox"
-                checked={isInTreaty}
-                onChange={(e) => setIsInTreaty(e.target.checked)}
-                className="w-4 h-4 text-purple-600 rounded border-slate-300 focus:ring-purple-500"
-              />
-              <span>Em Tratativa</span>
-            </label>
           </div>
 
           {/* Grid: Cliente e Patrocinador */}
@@ -833,7 +868,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               <select
                 value={columnId}
                 onChange={(e) => {
-                  setColumnId(e.target.value as KanbanColumnId);
+                  const col = e.target.value as KanbanColumnId;
+                  setColumnId(col);
+                  setIsInTreaty(col === 'col_treaty');
                   setIsManualColumn(true);
                 }}
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white font-medium"
@@ -843,7 +880,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 <option value="col_45">45 Dias (33 a 45 dias) — Alerta Prorrogação</option>
                 <option value="col_risk">32 Dias (Risco) — Limite legal (&lt;= 32 dias)</option>
                 <option value="col_treaty">Em Tratativa — Prorrogação solicitada</option>
-                <option value="col_completed">Concluídos / Finalizados (PC Apresentada)</option>
+                <option value="col_accountability">Prestação de Contas Enviada — Aguardando análise</option>
+                <option value="col_completed">Concluídos / Finalizados</option>
               </select>
             </div>
 

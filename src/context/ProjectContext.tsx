@@ -210,6 +210,7 @@ function normalizeColumn(col: string, isCompleted?: boolean, isInTreaty?: boolea
 
 export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
+  const activeUserId = user?.id || null;
   const getActiveUserName = useCallback(() => user?.name || 'Equipe Quest', [user]);
 
   // Carregamento inicial síncrono para SSR / Hidratação rápida
@@ -252,6 +253,13 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setSyncStatus('local');
+      return;
+    }
+
+    // A rota /api/projects exige login: só busca depois que o usuário entrou.
+    // (Antes buscava ao abrir a página, falhava sem sessão e não tentava de novo após o login.)
+    if (!activeUserId) {
+      setSyncStatus('syncing');
       return;
     }
 
@@ -329,7 +337,7 @@ export const ProjectProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isMounted = false;
       if (unsubscribeRealtime) unsubscribeRealtime();
     };
-  }, []);
+  }, [activeUserId]);
 
   // Mantém backup local no localStorage sempre atualizado
   useEffect(() => {

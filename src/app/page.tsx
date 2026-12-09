@@ -12,6 +12,7 @@ import { DailyReportModal } from '@/components/DailyReportModal';
 import { LoginScreen } from '@/components/LoginScreen';
 import { useAuth } from '@/context/AuthContext';
 import { Project } from '@/types';
+import { FocusGroup } from '@/lib/boardGroups';
 
 export default function HomePage() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -20,6 +21,7 @@ export default function HomePage() {
   const [isNotificationDrawerOpen, setIsNotificationDrawerOpen] = useState(false);
   const [isDailyReportOpen, setIsDailyReportOpen] = useState(false);
   const [projectToEdit, setProjectToEdit] = useState<Project | null>(null);
+  const [focus, setFocus] = useState<FocusGroup>('all');
 
   // Splash screen enquanto valida a sessão local
   if (isLoading) {
@@ -53,7 +55,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100/70">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       {/* Cabeçalho Corporativo Quest Consult */}
       <Header
         onOpenUpload={() => setIsUploadOpen(true)}
@@ -63,11 +65,11 @@ export default function HomePage() {
       />
 
       {/* Visão de Métricas, KPIs e Filtros por Mecanismo/Aba */}
-      <MetricsOverview />
+      <MetricsOverview focus={focus} onFocusChange={setFocus} />
 
       {/* Área Principal do Kanban Board com as 6 Colunas Ampliadas (Tela Cheia) */}
-      <main className="flex-1 w-full max-w-[1920px] mx-auto px-2 sm:px-4 lg:px-6 py-4">
-        <KanbanBoard onEditProject={handleEditProject} />
+      <main className="flex-1 w-full max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-6 py-4">
+        <KanbanBoard onEditProject={handleEditProject} focus={focus} onFocusChange={setFocus} />
       </main>
 
       {/* Modal de Criação / Edição de Projeto */}

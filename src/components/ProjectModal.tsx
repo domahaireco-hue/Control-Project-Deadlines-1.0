@@ -40,9 +40,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   onClose,
   projectToEdit,
 }) => {
-  const { 
+ const { 
+    projects,
     addProject, 
     updateProject, 
+    deleteProject,
     addProjectHistoryNote, 
     columns, 
     availableMechanisms, 
@@ -110,6 +112,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [agendaVivaRegistered, setAgendaVivaRegistered] = useState(false);
   const [proacSystemRegistered, setProacSystemRegistered] = useState(false);
   const [isInTreaty, setIsInTreaty] = useState(false);
+  const [readequationNotes, setReadequationNotes] = useState('');
+
+  // Versão sempre atualizada do projeto (o histórico muda sozinho quando alguém da equipe edita)
+  const liveProject = projectToEdit ? projects.find((p) => p.id === projectToEdit.id) || projectToEdit : null;
+  const liveHistory = liveProject?.history || [];
 
   const isProac = lawMechanism === 'PROAC' || 
     (lawMechanism && lawMechanism.toUpperCase().includes('PROAC')) ||
@@ -130,7 +137,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setTargetDate(projectToEdit.targetDate || '');
       setStatus(projectToEdit.status || 'Em Execução');
       setLawMechanism(projectToEdit.lawMechanism || 'Rouanet');
-      setColumnId(projectToEdit.columnId || 'col_90');
+      setColumnId(projectToEdit.isCompleted ? 'col_completed' : projectToEdit.columnId || 'col_90');
+      setReadequationNotes(projectToEdit.readequationNotes || '');
       setNotes(projectToEdit.notes === EMPTY_CELL_FALLBACK ? '' : projectToEdit.notes || '');
       setIsManualColumn(projectToEdit.isManualColumn || false);
       setKvStatus(projectToEdit.kvStatus || 'nao_enviado');
@@ -154,6 +162,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setStatus('Em Execução');
       setLawMechanism('Rouanet');
       setColumnId('col_90');
+      setReadequationNotes('');
       setNotes('');
       setIsManualColumn(false);
       setKvStatus('nao_enviado');
@@ -178,14 +187,20 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   };
 
   // Situação exibida no formulário (derivada da coluna e da marca de tratativa)
-  const situation: 'normal' | 'treaty' | 'accountability' = isInTreaty
-    ? 'treaty'
-    : columnId === 'col_accountability'
-      ? 'accountability'
-      : 'normal';
+  const situation: 'normal' | 'treaty' | 'accountability' | 'completed' = columnId === 'col_completed'
+    ? 'completed'
+    : isInTreaty
+      ? 'treaty'
+      : columnId === 'col_accountability'
+        ? 'accountability'
+        : 'normal';
 
-  const handleSituationChange = (next: 'normal' | 'treaty' | 'accountability') => {
-    if (next === 'treaty') {
+  const handleSituationChange = (next: 'normal' | 'treaty' | 'accountability' | 'completed') => {
+    if (next === 'completed') {
+      setIsInTreaty(false);
+      setColumnId('col_completed');
+      setIsManualColumn(true);
+    } else if (next === 'treaty') {
       setIsInTreaty(true);
       setColumnId('col_treaty');
       setIsManualColumn(true);
@@ -195,7 +210,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
       setIsManualColumn(true);
     } else {
       setIsInTreaty(false);
-      if (columnId === 'col_treaty' || columnId === 'col_accountability') {
+      if (columnId === 'col_treaty' || columnId === 'col_accountability' || columnId === 'col_completed') {
         setColumnId(targetDate ? determineKanbanColumn(calculateDaysRemaining(targetDate)) : 'col_90');
         setIsManualColumn(false);
       }
@@ -258,6 +273,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         columnId: finalColumn,
         isManualColumn,
         notes: notes.trim() || EMPTY_CELL_FALLBACK,
+        readequationNotes: readequationNotes.trim() || (projectToEdit.readequationNotes ? '' : undefined),
         kvStatus,
         kvSent: kvStatus !== 'nao_enviado',
         agendaVivaRegistered: isProac ? agendaVivaRegistered : undefined,
@@ -287,6 +303,8 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
         agendaVivaRegistered: isProac ? agendaVivaRegistered : undefined,
         proacSystemRegistered: isProac ? proacSystemRegistered : undefined,
         isInTreaty,
+        isCompleted: finalColumn === 'col_completed' ? true : undefined,
+        readequationNotes: readequationNotes.trim() || undefined,
       });
     }
 
@@ -296,22 +314,23 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="no-print fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="relative bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in duration-200 my-8">
+    <div className="no-print fixed inset-0 z-50 bg-slate-900/40 flex justify-end">
+      <div role="dialog" aria-modal="true" className="relative bg-white h-full w-full max-w-[640px] shadow-2xl border-l border-slate-200 flex flex-col">
         
         {/* Header Modal */}
-        <div className="bg-quest-900 text-white px-6 py-4 flex items-center justify-between border-b border-quest-800">
-          <div>
-            <h2 className="text-lg font-bold">
-              {projectToEdit ? 'Editar Projeto' : 'Cadastrar Novo Projeto'}
+        <div className="bg-white px-6 py-4 flex items-start justify-between gap-3 border-b border-slate-200 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-[17px] font-semibold text-slate-900 leading-snug line-clamp-2" title={projectToEdit?.name}>
+              {projectToEdit ? projectToEdit.name : 'Novo projeto'}
             </h2>
-            <p className="text-xs text-quest-300">
+            <p className="text-[12.5px] text-slate-500 mt-0.5">
               {projectToEdit ? `Código: ${projectToEdit.code || 'Sem informação Migrada'}` : 'Preencha os dados operacionais do projeto'}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-lg text-quest-400 hover:text-white hover:bg-quest-800 transition-colors"
+            title="Fechar"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -319,32 +338,32 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
         {/* Abas: Detalhes do Projeto e Histórico de Atualizações */}
         {projectToEdit && (
-          <div className="bg-slate-100 px-6 pt-2.5 border-b border-slate-200 flex items-center gap-2">
+          <div className="bg-white px-6 border-b border-slate-200 flex items-center gap-4 shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('details')}
-              className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 ${
+              className={`py-2.5 text-[13px] font-medium border-b-2 -mb-px transition-colors flex items-center gap-1.5 ${
                 activeTab === 'details'
-                  ? 'border-sky-600 text-sky-900 bg-white rounded-t-lg shadow-2xs'
+                  ? 'border-[#1D4ED8] text-[#1D4ED8]'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>Dados do Projeto</span>
+              <span>Dados do projeto</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('history')}
-              className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 ${
+              className={`py-2.5 text-[13px] font-medium border-b-2 -mb-px transition-colors flex items-center gap-1.5 ${
                 activeTab === 'history'
-                  ? 'border-sky-600 text-sky-900 bg-white rounded-t-lg shadow-2xs'
+                  ? 'border-[#1D4ED8] text-[#1D4ED8]'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               <History className="w-3.5 h-3.5 text-sky-600" />
-              <span>Histórico de Atualizações</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
-                {projectToEdit.history?.length || 0}
+              <span>Histórico</span>
+              <span className="px-1.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">
+                {liveHistory.length}
               </span>
             </button>
           </div>
@@ -352,7 +371,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
         {/* Aba de Histórico de Auditoria */}
         {activeTab === 'history' && projectToEdit && (
-          <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+          <div className="p-6 space-y-4 flex-1 overflow-y-auto">
             
             {/* Caixa para registrar nova anotação / atualização de status */}
             <div className="p-4 bg-sky-50/80 border border-sky-200 rounded-xl space-y-3">
@@ -416,19 +435,19 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
                 <span>Histórico Completo de Alterações</span>
                 <span className="text-[11px] font-normal text-slate-500">
-                  Total de registros: {projectToEdit.history?.length || 0}
+                  Total de registros: {liveHistory.length} · atualiza sozinho
                 </span>
               </h3>
 
-              {(!projectToEdit.history || projectToEdit.history.length === 0) ? (
+              {liveHistory.length === 0 ? (
                 <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 text-slate-500">
                   <Clock className="w-6 h-6 mx-auto mb-1 text-slate-400" />
                   <p className="text-xs font-medium">Nenhum registro no histórico deste projeto ainda.</p>
                   <p className="text-[11px] text-slate-400 mt-0.5">Qualquer edição, movimentação de card ou anotação ficará salva aqui.</p>
                 </div>
               ) : (
-                <div className="space-y-2 max-h-[45vh] overflow-y-auto pr-1">
-                  {projectToEdit.history.map((rawEntry) => {
+                <div className="space-y-2">
+                  {liveHistory.map((rawEntry) => {
                     const readable = formatHistoryEntry(rawEntry);
                     const entry = { ...rawEntry, action: readable.action, details: readable.details };
                     return (
@@ -472,7 +491,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
         {/* Formulário de Edição */}
         {activeTab === 'details' && (
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 pt-5 space-y-4">
           
           {/* Nome do Projeto */}
           <div>
@@ -750,11 +769,12 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
           {/* Situação do projeto: fluxo normal, Em Tratativa (prorrogação) ou Prestação de Contas Enviada */}
           <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
             <p className="text-xs font-bold text-slate-900">Situação do projeto</p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {([
                 { key: 'normal', label: 'Fluxo normal', hint: 'Segue as janelas de prazo', on: 'border-emerald-500 bg-emerald-50 text-emerald-900' },
                 { key: 'treaty', label: 'Em Tratativa', hint: 'Prorrogação solicitada / em análise', on: 'border-purple-500 bg-purple-50 text-purple-900' },
                 { key: 'accountability', label: 'Prestação de Contas Enviada', hint: 'PC enviada, aguardando análise', on: 'border-slate-600 bg-slate-100 text-slate-900' },
+                { key: 'completed', label: 'Concluído', hint: 'PC aprovada / projeto finalizado', on: 'border-teal-600 bg-teal-50 text-teal-900' },
               ] as const).map((opt) => {
                 const selected = situation === opt.key;
                 return (
@@ -958,8 +978,36 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             />
           </div>
 
+          {/* Anotações da readequação (vinham da planilha e antes apareciam no cartão) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Readequação (anotações)
+            </label>
+            <textarea
+              rows={2}
+              value={readequationNotes}
+              onChange={(e) => setReadequationNotes(e.target.value)}
+              placeholder="Ex: Readequação aprovada em 10/11..."
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+            />
+          </div>
+
           {/* Footer Ações */}
-          <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+          <div className="sticky bottom-0 bg-white -mx-6 px-6 py-3 border-t border-slate-200 flex items-center justify-end gap-3">
+            {projectToEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(`Tem certeza que deseja excluir o projeto "${projectToEdit.name}"?`)) {
+                    deleteProject(projectToEdit.id);
+                    onClose();
+                  }
+                }}
+                className="mr-auto px-3 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg transition-colors"
+              >
+                Excluir projeto
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -969,7 +1017,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1D4ED8] hover:bg-[#1E40AF] rounded-lg shadow-xs transition-colors"
             >
               <Save className="w-4 h-4" />
               <span>{projectToEdit ? 'Salvar Alterações' : 'Criar Projeto'}</span>

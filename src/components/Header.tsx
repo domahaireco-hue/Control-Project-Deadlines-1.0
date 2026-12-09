@@ -1,17 +1,7 @@
 'use client';
 
 import React from 'react';
-import {
-  UploadCloud,
-  Plus,
-  Bell,
-  Play,
-  Printer,
-  Mail,
-  Send,
-  LogOut,
-  UserCheck
-} from 'lucide-react';
+import { UploadCloud, Plus, Bell, Printer, Mail, LogOut } from 'lucide-react';
 import { useProjects } from '@/context/ProjectContext';
 import { useAuth } from '@/context/AuthContext';
 import { PdfSnapshotService } from '@/services/pdfSnapshotService';
@@ -23,25 +13,50 @@ interface HeaderProps {
   onOpenDailyReport: () => void;
 }
 
+const SYNC_PILL: Record<string, { label: string; dot: string; fg: string; bg: string; border: string; title: string }> = {
+  synced: {
+    label: 'Sincronizado · histórico em tempo real',
+    dot: '#10B981',
+    fg: '#047857',
+    bg: '#ECFDF5',
+    border: '#A7F3D0',
+    title: 'Conectado ao banco. As alterações da equipe aparecem aqui sozinhas (a cada 20 segundos).',
+  },
+  syncing: {
+    label: 'Sincronizando…',
+    dot: '#F59E0B',
+    fg: '#B45309',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    title: 'Enviando ou buscando alterações no banco.',
+  },
+  local: {
+    label: 'Modo local',
+    dot: '#94A3B8',
+    fg: '#475569',
+    bg: '#F1F5F9',
+    border: '#CBD5E1',
+    title: 'Sem conexão configurada com o banco.',
+  },
+  error: {
+    label: 'Sem conexão com o banco',
+    dot: '#EF4444',
+    fg: '#B91C1C',
+    bg: '#FEF2F2',
+    border: '#FECACA',
+    title: 'Erro ao falar com o banco. Recarregue a página; se continuar, avise o suporte.',
+  },
+};
+
 export const Header: React.FC<HeaderProps> = ({
   onOpenUpload,
   onOpenNewProject,
   onOpenNotifications,
   onOpenDailyReport,
 }) => {
-  const { projects, historyLogs, isAdvancingFunnel, runFunnelAdvance, syncStatus } = useProjects();
+  const { projects, historyLogs, syncStatus } = useProjects();
   const { user, logout } = useAuth();
-
-  const handleAdvanceFunnel = async () => {
-    const res = await runFunnelAdvance(false);
-    alert(
-      `Rotina diária de avanço de funil (90, 60, 45, 32 Dias) concluída!\n\n` +
-      `• Projetos analisados: ${res.totalAnalyzed}\n` +
-      `• Projetos movimentados no funil: ${res.movedCount}\n` +
-      `• Projetos com trava manual: ${res.manualLockedCount}\n` +
-      `• Notificações disparadas aos 4 destinatários oficiais: ${res.movedCount}`
-    );
-  };
+  const pill = SYNC_PILL[syncStatus] || SYNC_PILL.local;
 
   const handleExportPdf = () => {
     PdfSnapshotService.printKanbanSnapshot({
@@ -49,149 +64,94 @@ export const Header: React.FC<HeaderProps> = ({
       systemName: 'Quest Deadline Control',
       generatedAt: new Date().toISOString(),
       totalProjects: projects.length,
-      criticalCount: projects.filter((p) => p.columnId === 'col_risk' || p.columnId === 'col_32').length,
+      criticalCount: projects.filter((p) => p.columnId === 'col_risk' || (p.columnId as string) === 'col_32').length,
     });
   };
 
+  const btn =
+    'inline-flex items-center gap-1.5 h-9 px-3 text-[13px] font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors';
+
   return (
-    <header className="bg-quest-900 border-b border-quest-800 text-white shadow-lg sticky top-0 z-30">
-      <div className="w-full max-w-[1920px] mx-auto px-2 sm:px-4 lg:px-6 py-3">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-
-          {/* Logo & Identidade Corporativa (Versão Horizontal sem Borda) */}
-          <div className="flex items-center space-x-3.5">
-            <h1 className="flex items-center select-none">
-              <img
-                src="/logo.png"
-                alt="Quest"
-                className="h-8 sm:h-9 w-auto object-contain shrink-0 drop-shadow-xs hover:opacity-95 transition-opacity"
+    <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div className="w-full max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <img src="/logo.png" alt="Quest" className="h-7 w-auto object-contain shrink-0 select-none" />
+          <div className="h-6 w-px bg-slate-200 hidden sm:block" />
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-slate-900 leading-tight">Controle de Prazos</p>
+            <span
+              title={pill.title}
+              className="inline-flex items-center gap-1.5 mt-0.5 px-2 py-[1px] rounded-full text-[11px] font-medium border"
+              style={{ color: pill.fg, background: pill.bg, borderColor: pill.border }}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${syncStatus === 'syncing' ? 'animate-ping' : ''}`}
+                style={{ background: pill.dot }}
               />
-            </h1>
-            <div className="h-6 w-px bg-quest-800 hidden sm:block"></div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="px-2 py-0.5 text-[10px] font-semibold bg-sky-950 border border-sky-800 text-sky-300 rounded-full">
-                  Prazos v1.2
-                </span>
-                {syncStatus === 'synced' && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-semibold bg-emerald-950/90 border border-emerald-600/80 text-emerald-300 rounded-full shadow-xs" title="Conectado ao Supabase com Sincronização em Tempo Real para toda a equipe">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>Supabase Nuvem</span>
-                  </span>
-                )}
-                {syncStatus === 'syncing' && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-semibold bg-amber-950/90 border border-amber-600/80 text-amber-300 rounded-full" title="Sincronizando dados com o Supabase...">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
-                    <span>Sincronizando...</span>
-                  </span>
-                )}
-                {syncStatus === 'local' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-quest-800 border border-quest-700 text-quest-300 rounded-full" title="Modo Local. Adicione as chaves no .env.local para ativar sincronização no Supabase">
-                    <span className="w-1.5 h-1.5 rounded-full bg-quest-400"></span>
-                    <span>Modo Local</span>
-                  </span>
-                )}
-                {syncStatus === 'error' && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-rose-950/90 border border-rose-800 text-rose-300 rounded-full" title="Erro ao comunicar com o Supabase. Verifique credenciais e tabela SQL">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
-                    <span>Supabase Offline</span>
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-quest-400 flex items-center gap-1.5 mt-0.5">
-                <span>Quest Deadline Control</span>
-                <span className="inline-block w-1 h-1 rounded-full bg-emerald-400"></span>
-                <span>Janelas 90, 60, 45, 32 Dias • Envio Diário</span>
-              </p>
-            </div>
+              {pill.label}
+            </span>
           </div>
+        </div>
 
-          {/* Ações e Controles */}
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={onOpenDailyReport}
+            className={btn}
+            title="Enviar o relatório de prazos por e-mail (Catelani, TK, Lucas e Bruno)"
+          >
+            <Mail className="w-4 h-4 text-slate-500" />
+            Relatório por e-mail
+          </button>
+          <button onClick={handleExportPdf} className={btn} title="Imprimir ou salvar em PDF (paisagem)">
+            <Printer className="w-4 h-4 text-slate-500" />
+            Imprimir / PDF
+          </button>
+          <button onClick={onOpenUpload} className={btn} title="Importar ou atualizar pela planilha (.xlsx / .csv)">
+            <UploadCloud className="w-4 h-4 text-slate-500" />
+            Importar planilha
+          </button>
+          <button
+            onClick={onOpenNewProject}
+            className="inline-flex items-center gap-1.5 h-9 px-3.5 text-[13px] font-semibold rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white transition-colors"
+            title="Cadastrar um projeto novo"
+          >
+            <Plus className="w-4 h-4" />
+            Novo projeto
+          </button>
 
-            {/* Botão Relatório por E-mail */}
-            <button
-              onClick={onOpenDailyReport}
-              title="Abrir painel de envio do relatório de prazos por e-mail para Catelani, TK, Lucas e Bruno Britto (Segunda-feira)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-sky-700 hover:bg-sky-600 text-white shadow-xs transition-all"
-            >
-              <Mail className="w-3.5 h-3.5 text-sky-200" />
-              <span>Relatório por E-mail</span>
-            </button>
-
-
-            {/* Botão Imprimir Lista / PDF */}
-            <button
-              onClick={handleExportPdf}
-              title="Imprimir relatório executivo com lista em texto no formato paisagem (Ctrl+P)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-quest-800 hover:bg-quest-750 border border-quest-700 text-quest-200 hover:text-white transition-all shadow-xs"
-            >
-              <Printer className="w-3.5 h-3.5 text-sky-400" />
-              <span>Imprimir / PDF</span>
-            </button>
-
-            {/* Botão Importar Planilha */}
-            <button
-              onClick={onOpenUpload}
-              title="Importar ou atualizar planilha (.xlsx / .csv)"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-500 text-white shadow-xs transition-all"
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>Importar Planilha</span>
-            </button>
-
-            {/* Botão Novo Projeto */}
-            <button
-              onClick={onOpenNewProject}
-              title="Cadastrar novo projeto manualmente"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Novo Projeto</span>
-            </button>
-
-            {/* Botão Notificações */}
-            <button
-              onClick={onOpenNotifications}
-              title="Visualizar histórico de notificações e e-mails disparados aos 4 destinatários"
-              className="relative p-2 rounded-lg bg-quest-800 hover:bg-quest-700 text-quest-300 hover:text-white border border-quest-700 transition-all"
-            >
-              <Bell className="w-4 h-4" />
-              {historyLogs.length > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white shadow-sm">
-                  {historyLogs.length}
-                </span>
-              )}
-            </button>
-
-            {/* Perfil do Usuário Logado & Logout */}
-            {user && (
-              <div className="flex items-center gap-2 pl-2 border-l border-quest-800">
-                <div
-                  className="flex items-center gap-2 py-1 px-2.5 rounded-xl bg-quest-800/90 border border-quest-700/80 shadow-2xs"
-                  title={`Conectado como ${user.name} (${user.email})`}
-                >
-                  <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-sky-500 to-indigo-600 text-white font-black text-[11px] flex items-center justify-center shadow-xs">
-                    {user.avatarInitials}
-                  </div>
-                  <div className="text-left hidden lg:block leading-tight">
-                    <p className="text-xs font-bold text-white leading-none">{user.name}</p>
-                    <p className="text-[10px] text-quest-400 truncate max-w-[120px]">{user.role.split('/')[0]}</p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={logout}
-                  title="Sair do sistema (Logout)"
-                  className="p-2 rounded-lg bg-quest-800 hover:bg-rose-950/70 hover:text-rose-300 text-quest-400 border border-quest-700 hover:border-rose-800/80 transition-all"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
+          <button
+            onClick={onOpenNotifications}
+            title="Histórico de e-mails e avisos enviados"
+            className="relative h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          >
+            <Bell className="w-4 h-4" />
+            {historyLogs.length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 h-[18px] min-w-[18px] px-1 inline-flex items-center justify-center rounded-full bg-[#B91C1C] text-[10px] font-semibold text-white">
+                {historyLogs.length}
+              </span>
             )}
+          </button>
 
-          </div>
-
+          {user && (
+            <div className="flex items-center gap-2 pl-2 ml-1 border-l border-slate-200">
+              <div className="flex items-center gap-2" title={`Conectado como ${user.name} (${user.email})`}>
+                <div className="w-8 h-8 rounded-full bg-[#EFF6FF] text-[#1D4ED8] font-semibold text-[12px] flex items-center justify-center">
+                  {user.avatarInitials}
+                </div>
+                <div className="hidden lg:block leading-tight">
+                  <p className="text-[13px] font-medium text-slate-900">{user.name}</p>
+                  <p className="text-[11px] text-slate-500 truncate max-w-[140px]">{user.role.split('/')[0]}</p>
+                </div>
+              </div>
+              <button
+                onClick={logout}
+                title="Sair do sistema"
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-[#B91C1C] hover:bg-[#FEF2F2]"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

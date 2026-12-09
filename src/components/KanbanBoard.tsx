@@ -1,20 +1,45 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useProjects } from '@/context/ProjectContext';
 import { KanbanColumn } from './KanbanColumn';
+import { ProjectCard } from './ProjectCard';
 import { PrintReportView } from './PrintReportView';
 import { Project } from '@/types';
-import { LayoutGrid, ListFilter, Printer } from 'lucide-react';
+import { LayoutGrid, List, Printer, X } from 'lucide-react';
 import { PdfSnapshotService } from '@/services/pdfSnapshotService';
+import { formatHistoryEntry } from '@/lib/historyFormat';
+import {
+  FocusGroup,
+  KV_LABELS,
+  boardColumnOf,
+  deadlineLabel,
+  formatDateBR,
+  isBlank,
+  projectInGroup,
+  themeOf,
+} from '@/lib/boardGroups';
 
 interface KanbanBoardProps {
   onEditProject: (project: Project) => void;
+  focus: FocusGroup;
+  onFocusChange: (g: FocusGroup) => void;
 }
 
-export const KanbanBoard: React.FC<KanbanBoardProps> = ({ onEditProject }) => {
+const FOCUS_NAMES: Record<string, string> = {
+  col_90: '90 dias',
+  col_60: '60 dias',
+  col_45: '45 dias',
+  col_risk: '32 dias (risco)',
+  fundraising: 'Em captação',
+  col_treaty: 'Em tratativa',
+  col_accountability: 'PC enviada',
+  col_completed: 'Concluídos',
+};
+
+export const KanbanBoard: React.FC<KanbanBoardProps> = ({ onEditProject, focus, onFocusChange }) => {
   const { columns, filteredProjects, selectedMechanism, searchQuery } = useProjects();
-  const [activeView, setActiveView] = useState<'kanban' | 'list'>('kanban');
+  const [view, setView] = useState<'board' | 'list'>('board');
 
   const handlePrint = () => {
     PdfSnapshotService.printKanbanSnapshot({
@@ -22,137 +47,204 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ onEditProject }) => {
       systemName: 'Quest Deadline Control',
       generatedAt: new Date().toISOString(),
       totalProjects: filteredProjects.length,
-      criticalCount: filteredProjects.filter((p) => p.columnId === 'col_risk').length,
+      criticalCount: filteredProjects.filter((p) => boardColumnOf(p) === 'col_risk').length,
     });
   };
 
+  const byColumn = useMemo(() => {
+    const map: Record<string, Project[]> = {};
+    for (const col of columns) map[col.id] = [];
+    for (const p of filteredProjects) {
+      const c = boardColumnOf(p);
+      (map[c] ||= []).push(p);
+    }
+    return map;
+  }, [columns, filteredProjects]);
+
+  const focused = focus === 'all' ? [] : filteredProjects.filter((p) => projectInGroup(p, focus));
+  const ft = themeOf(focus);
+
+  // Grupos mostrados na Lista: todas as colunas, ou só o grupo escolhido
+  const listGroups: { key: string; title: string; items: Project[] }[] =
+    focus === 'all'
+      ? columns.map((c) => ({ key: c.id, title: c.title, items: byColumn[c.id] || [] }))
+      : [{ key: focus, title: FOCUS_NAMES[focus] || focus, items: focused }];
+
   return (
     <div className="w-full">
-      {/* Controles de Tela: Alternância de Modo (Quadro Compacto / Lista de Impressão) e Botão Imprimir */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 bg-white border border-slate-200 rounded-xl p-2.5 shadow-xs">
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg">
-          <button
-            onClick={() => setActiveView('kanban')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-              activeView === 'kanban'
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5 text-sky-600" />
-            <span>Quadro Kanban</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 text-slate-700 font-bold ml-1">
-              {filteredProjects.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveView('list')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-              activeView === 'list'
-                ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <ListFilter className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Lista de Impressão (Paisagem)</span>
-          </button>
+      {/* Barra: Quadro | Lista e Imprimir */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div className="inline-flex p-0.5 rounded-lg bg-slate-200/70">
+          {(
+            [
+              ['board', 'Quadro', LayoutGrid],
+              ['list', 'Lista', List],
+            ] as const
+          ).map(([k, label, Icon]) => (
+            <button
+              key={k}
+              onClick={() => setView(k)}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-[13px] transition-colors ${
+                view === k ? 'bg-white text-slate-900 font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {label}
+            </button>
+          ))}
         </div>
 
-        {/* Botão de Disparo Direto de Impressão Paisagem */}
-        <button
-          onClick={handlePrint}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-quest-900 hover:bg-quest-800 text-white shadow-xs transition-colors"
-          title="Imprimir relatório em lista textual no formato paisagem (Ctrl+P)"
-        >
-          <Printer className="w-3.5 h-3.5 text-sky-400" />
-          <span>Imprimir Lista (Paisagem)</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <span className="text-[12px] text-slate-500">
+            {filteredProjects.length} projeto{filteredProjects.length === 1 ? '' : 's'} · arraste o cartão para mudar de coluna
+          </span>
+          <button
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[13px] border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            title="Imprimir a lista em paisagem"
+          >
+            <Printer className="w-4 h-4 text-slate-500" />
+            Imprimir lista
+          </button>
+        </div>
       </div>
 
-      {/* Grid das 7 Colunas Kanban (Exibido na tela quando activeView === 'kanban') */}
-      {activeView === 'kanban' && (
+      {/* Aviso de grupo em foco */}
+      {focus !== 'all' && (
+        <div
+          className="no-print flex items-center justify-between gap-3 mb-3 px-3.5 py-2 rounded-xl border text-[13px]"
+          style={{ background: ft.bg, borderColor: ft.border, color: ft.fg }}
+        >
+          <span>
+            Mostrando só <strong>{FOCUS_NAMES[focus]}</strong> · {focused.length} projeto{focused.length === 1 ? '' : 's'}
+          </span>
+          <button onClick={() => onFocusChange('all')} className="inline-flex items-center gap-1 font-medium hover:underline">
+            <X className="w-3.5 h-3.5" />
+            Ver quadro inteiro
+          </button>
+        </div>
+      )}
+
+      {/* QUADRO */}
+      {view === 'board' && focus === 'all' && (
         <div className="kanban-board-container grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-          {columns.map((col) => {
-            const colProjects = filteredProjects.filter((p) => {
-              // 1. Concluídos: projetos finalizados com PC apresentada / aprovada
-              if (col.id === 'col_completed') {
-                return p.columnId === 'col_completed' || p.isCompleted;
-              }
-              if (p.isCompleted || p.columnId === 'col_completed') {
-                return false;
-              }
+          {columns.map((col) => (
+            <KanbanColumn key={col.id} column={col} projects={byColumn[col.id] || []} onEditProject={onEditProject} />
+          ))}
+        </div>
+      )}
 
-              // 2. Em Tratativa: projetos com prorrogação solicitada / em análise
-              if (col.id === 'col_treaty') {
-                return p.columnId === 'col_treaty' || p.isInTreaty;
-              }
-              if (p.isInTreaty || p.columnId === 'col_treaty') {
-                return false;
-              }
+      {view === 'board' && focus !== 'all' && (
+        <div className="kanban-board-container">
+          {focused.length === 0 ? (
+            <div className="py-16 text-center text-[13px] text-slate-500 bg-white border border-dashed border-slate-300 rounded-xl">
+              Nenhum projeto neste grupo com os filtros atuais.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3">
+              {focused.map((p) => (
+                <ProjectCard key={p.id} project={p} onEdit={onEditProject} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
-              // 3. Prestação de Contas Enviada: aguardando análise do órgão (não é prorrogação)
-              if (col.id === 'col_accountability') {
-                return p.columnId === 'col_accountability';
-              }
-              if (p.columnId === 'col_accountability') {
-                return false;
-              }
-
-              // 4. Prazos Regulares (90, 60, 45, 32 Dias)
-              return (
-                p.columnId === col.id || 
-                (col.id === 'col_45' && (p.columnId as string) === 'col_30') ||
-                (col.id === 'col_risk' && (p.columnId as string) === 'col_32')
-              );
-            });
-
+      {/* LISTA */}
+      {view === 'list' && (
+        <div className="no-print space-y-4">
+          {listGroups.map((g) => {
+            const t = themeOf(g.key);
             return (
-              <KanbanColumn
-                key={col.id}
-                column={col}
-                projects={colProjects}
-                onEditProject={onEditProject}
-              />
+              <section key={g.key} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                <header className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-200" style={{ background: t.bg }}>
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ background: t.dot }} />
+                  <h3 className="text-[13px] font-semibold" style={{ color: t.fg }}>
+                    {g.title}
+                  </h3>
+                  <span className="text-[12px] text-slate-500">{g.items.length}</span>
+                </header>
+                {g.items.length === 0 ? (
+                  <p className="px-4 py-3 text-[12.5px] text-slate-400">Nenhum projeto.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[12.5px]">
+                      <thead>
+                        <tr className="text-left text-[11px] uppercase tracking-wide text-slate-400">
+                          <th className="px-4 py-2 font-medium">Projeto</th>
+                          <th className="px-3 py-2 font-medium w-[100px]">Entrega</th>
+                          <th className="px-3 py-2 font-medium w-[130px]">Prazo</th>
+                          <th className="px-3 py-2 font-medium">Status</th>
+                          <th className="px-3 py-2 font-medium w-[120px]">Arte (KV)</th>
+                          <th className="px-4 py-2 font-medium">Última atualização</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {g.items.map((p) => (
+                          <ListRow key={p.id} project={p} onOpen={() => onEditProject(p)} />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
             );
           })}
         </div>
       )}
 
-      {/* Modo de Visualização em Tela da Lista Textual de Impressão (quando activeView === 'list') */}
-      {activeView === 'list' && (
-        <div className="no-print bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-6">
-          <div className="mb-4 pb-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <p className="text-xs text-slate-600">
-              Pré-visualização da <strong>lista escrita em texto</strong> para impressão em <strong>modo paisagem</strong>.
-            </p>
-            <button
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Imprimir Relatório</span>
-            </button>
-          </div>
-
-          <PrintReportView
-            projects={filteredProjects}
-            selectedMechanism={selectedMechanism}
-            searchQuery={searchQuery}
-            forceScreenVisible
-            onProjectClick={onEditProject}
-          />
-        </div>
-      )}
-
-      {/* Relatório de Impressão Dedicado (Ativo exclusivamente no @media print) */}
+      {/* Relatório de impressão (só aparece ao imprimir) */}
       <div className="print-only">
-        <PrintReportView
-          projects={filteredProjects}
-          selectedMechanism={selectedMechanism}
-          searchQuery={searchQuery}
-        />
+        <PrintReportView projects={filteredProjects} selectedMechanism={selectedMechanism} searchQuery={searchQuery} />
       </div>
     </div>
+  );
+};
+
+const ListRow: React.FC<{ project: Project; onOpen: () => void }> = ({ project: p, onOpen }) => {
+  const d = deadlineLabel(p);
+  const kv = KV_LABELS[p.kvStatus || 'nao_enviado'] || KV_LABELS.nao_enviado;
+  const code = isBlank(p.code) ? '' : p.code.split('\n')[0];
+  const last = p.history && p.history[0];
+  const lastText = last ? formatHistoryEntry(last) : null;
+  return (
+    <tr onClick={onOpen} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer align-top">
+      <td className="px-4 py-2.5 max-w-[360px]">
+        <p className="font-medium text-slate-900 line-clamp-2">{p.name}</p>
+        <p className="text-[11.5px] text-slate-500 truncate">
+          {code ? `#${code}` : '—'}
+          {(p.amendmentType || p.lawMechanism) && ` · ${p.amendmentType || p.lawMechanism}`}
+        </p>
+      </td>
+      <td className="px-3 py-2.5 text-slate-700 tabular-nums">{formatDateBR(p.targetDate)}</td>
+      <td className="px-3 py-2.5">
+        <span className="inline-block px-1.5 rounded text-[11.5px] font-medium whitespace-nowrap" style={{ color: d.fg, background: d.bg }}>
+          {d.text}
+        </span>
+      </td>
+      <td className="px-3 py-2.5 text-slate-700 max-w-[260px]">
+        <span className="line-clamp-2">{isBlank(p.status) ? '—' : p.status}</span>
+      </td>
+      <td className="px-3 py-2.5">
+        <span className="inline-block px-1.5 rounded text-[11.5px] font-medium whitespace-nowrap" style={{ color: kv.fg, background: kv.bg }}>
+          {kv.label}
+        </span>
+      </td>
+      <td className="px-4 py-2.5 text-slate-600 max-w-[320px]">
+        {last ? (
+          <>
+            <p className="line-clamp-1" title={lastText?.details || lastText?.action}>
+              {lastText?.action}
+            </p>
+            <p className="text-[11px] text-slate-400">
+              {new Date(last.timestamp).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+              {last.user ? ` · ${last.user}` : ''}
+            </p>
+          </>
+        ) : (
+          '—'
+        )}
+      </td>
+    </tr>
   );
 };
